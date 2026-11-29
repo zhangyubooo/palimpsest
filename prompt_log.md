@@ -65,3 +65,12 @@ transplanted genome move towards the local dead only when the pull is on.
 Outcome: every organism records its path; remains keep parent, birth, cause
 and path; archive specimen page with its own address, lineage links and a
 range map; the world is saved in the browser and catches up on return.
+
+## 2026-11-26 — step 7
+
+14. "Connected this time." 15. "Continue."
+
+Outcome: step 6 written to disk and checked. Then the bodies: every organism
+in the world is drawn as its own line figure; a death is a slow break-up from
+bone to rust to gold; each body leaves its outline pressed into the ground,
+and old imprints fade into a texture.

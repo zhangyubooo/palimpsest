@@ -97,7 +97,8 @@ void main() {
   // A bright core inside a faint membrane.
   float core = smoothstep(0.55, 0.25, d);
   float membrane = smoothstep(1.0, 0.8, d) * 0.28;
-  float alpha = (core + membrane) * (0.3 + 0.7 * vEnergy);
+  // The body itself is drawn as a line figure on top; this is only its glow.
+  float alpha = (core * 0.25 + membrane) * (0.3 + 0.7 * vEnergy);
 
   outColor = vec4(mix(BONE, VITALITY, vYouth), alpha);
 }`;
@@ -121,7 +122,7 @@ void main() {
   float age = uTick - aDeathTick;
   vStrength = exp(-uDecay * age);
   // A death glows for a moment before it settles into the ground.
-  vFresh = exp(-age / 400.0);
+  vFresh = exp(-age / 1200.0);
 }`;
 
 export const REMAINS_FRAG = /* glsl */ `#version 300 es
@@ -140,6 +141,7 @@ void main() {
   // A ring with a dim centre: a mark left in the ground, not a light.
   float ring = smoothstep(1.0, 0.8, d) * smoothstep(0.35, 0.65, d);
   float centre = smoothstep(0.5, 0.0, d) * 0.35;
-  float alpha = (ring + centre) * (0.28 + 0.6 * vFresh) * vStrength;
+  // Only recent deaths show as rings. The lasting mark is the imprint of the body.
+  float alpha = (ring + centre) * 0.75 * vFresh * vStrength;
   outColor = vec4(mix(MEMORY, DECAY, vFresh), alpha);
 }`;

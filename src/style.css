@@ -26,6 +26,7 @@ html, body {
 #stage { position: fixed; inset: 0; display: grid; place-items: center; }
 #world-wrap { position: relative; width: min(100vh, 100vw); height: min(100vh, 100vw); }
 #world { width: 100%; height: 100%; display: block; }
+#imprints, #life { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #world-wrap.pickable { cursor: pointer; }
 #world-wrap.placing { cursor: crosshair; }
 

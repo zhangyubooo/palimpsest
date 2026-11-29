@@ -1,4 +1,5 @@
 import './style.css';
+import { LifeLayer } from './render/lifeLayer';
 import { WorldRenderer } from './render/renderer';
 import {
   DEFAULT_CONFIG,
@@ -29,6 +30,11 @@ const markersEl = document.querySelector<HTMLDivElement>('#markers')!;
 const hud = document.querySelector<HTMLDivElement>('#hud')!;
 const createButton = document.querySelector<HTMLButtonElement>('#create')!;
 const renderer = new WorldRenderer(canvas, config);
+const lifeLayer = new LifeLayer(
+  document.querySelector<HTMLCanvasElement>('#life')!,
+  document.querySelector<HTMLCanvasElement>('#imprints')!,
+  config,
+);
 
 const seedParam = new URLSearchParams(location.search).get('seed');
 let world: World = createWorld(Number(seedParam ?? 1), config);
@@ -152,6 +158,7 @@ function reset(newSeed: number): void {
   for (const m of mine) m.el.remove();
   mine.length = 0;
   catchUp = 0;
+  lifeLayer.rebuild(world);
   location.hash = '';
   void clearWorld();
 }
@@ -165,6 +172,7 @@ if (seedParam === null) {
     for (const id of saved.mine) mine.push(makeMarker(id));
     const away = Math.max(0, Date.now() - saved.savedAt) / 1000;
     catchUp = Math.min(MAX_CATCH_UP, Math.floor(away * TICKS_PER_SECOND));
+    lifeLayer.rebuild(world);
     route();
   });
 }
@@ -254,12 +262,15 @@ function frame(now: number): void {
     const batch = Math.min(CATCH_UP_PER_FRAME, catchUp);
     for (let i = 0; i < batch; i++) step(world);
     catchUp -= batch;
+    // The deaths that were skipped get their imprints all at once.
+    if (catchUp === 0) lifeLayer.rebuild(world);
   } else if (!paused) {
-    for (let i = 0; i < ticksPerFrame; i++) step(world);
+    for (let i = 0; i < ticksPerFrame; i++) lifeLayer.addEvents(step(world));
   }
 
   // While choosing a place the visitor sees only the ground.
   renderer.draw(world, { showLife: showLife && !pending });
+  lifeLayer.draw(world, now / 1000, showLife && !pending);
   for (const m of mine) placeMarker(m, true);
   if (specimen.current() !== null) placeMarker(selected, false);
   specimen.update(world);

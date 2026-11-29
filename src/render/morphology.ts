@@ -19,6 +19,8 @@ export interface DrawOptions {
   time?: number;
   color?: string;
   alpha?: number;
+  /** 0..1. As a body decays its lines break into shorter and shorter pieces. */
+  decay?: number;
 }
 
 /** Small local PRNG so drawing never touches the simulation's random stream. */
@@ -58,13 +60,17 @@ export function drawLifeform(
   ctx.fillStyle = options.color ?? '#e3e2d8';
   ctx.lineCap = 'round';
   const alpha = options.alpha ?? 1;
+  const decay = options.decay ?? 0;
 
-  // Membrane: a faint boundary the limbs reach just past.
-  ctx.globalAlpha = 0.14 * alpha;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, 0, reach * 0.62, 0, Math.PI * 2);
-  ctx.stroke();
+  // Membrane: a faint boundary the limbs reach just past. It is the first thing to go.
+  if (decay < 0.25) {
+    ctx.globalAlpha = 0.14 * alpha * (1 - decay * 4);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, reach * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (decay > 0) ctx.setLineDash([Math.max(1, 7 * (1 - decay)), 1 + decay * 6]);
 
   for (let i = 0; i < limbs; i++) {
     const angle = turn + (i / limbs) * Math.PI * 2 + (random() - 0.5) * 0.12;
@@ -104,6 +110,7 @@ export function drawLifeform(
     }
 
     // Tip.
+    if (decay > 0.5) continue;
     ctx.globalAlpha = 0.9 * alpha;
     ctx.beginPath();
     ctx.arc(ex, ey, 1.3, 0, Math.PI * 2);

@@ -18,8 +18,8 @@ into the ground, where it keeps changing the lives that come after.
 | 4 | Remains: death records, gene pull, fertile ground | done |
 | 5 | Genesis: create a lifeform and choose where it lands | done |
 | 6 | Archive: specimen pages, lineage, remains-influence count, save and return | done |
-| 7 | Line-drawn morphology and the death animation | next |
-| 8 | Tests, CI, deploy | |
+| 7 | Line-drawn morphology and the death animation | done |
+| 8 | Tests, CI, deploy | next |
 
 ## Run it
 
@@ -46,6 +46,8 @@ Click a lifeform or a ring to open its archive page. Keys: `space` pause,
   into one texture), the remains, and the organisms as point sprites. It only
   reads the world.
 - `src/render/morphology.ts` draws a lifeform as a line figure from its genome.
+- `src/render/lifeLayer.ts` draws the bodies over the ground: the living, the
+  dying as they break up and sink, and the imprint each body leaves behind.
 - `src/ui/genesis.ts` is the Genesis panel: five traits, a live body preview,
   then a click on the ground to choose where the lifeform begins.
 - `src/ui/specimen.ts` is the archive page of one lifeform: body, lifespan,
