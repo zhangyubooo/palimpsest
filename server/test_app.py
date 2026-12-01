@@ -46,7 +46,7 @@ def file(client, **changes):
 
 
 def test_health(client):
-    assert client.get("/api/health").get_json() == {"ok": True}
+    assert client.get("/api/health").get_json() == {"ok": True, "database": "sqlite"}
 
 
 def test_file_and_read_back(client):

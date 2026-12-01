@@ -216,7 +216,9 @@ def create_app(url: str | None = None, write_limit: int = 30) -> Flask:
 
     @app.get("/api/health")
     def health():
-        return jsonify(ok=True)
+        # Names the database in use, so a missing DATABASE_URL (which would
+        # silently fall back to a throwaway SQLite file) is easy to spot.
+        return jsonify(ok=True, database=engine.dialect.name)
 
     @app.post("/api/specimens")
     def create():
