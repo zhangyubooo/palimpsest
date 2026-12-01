@@ -105,3 +105,26 @@ phone layout; a Flask + Postgres shared archive with validation, edit tokens,
 rate limiting and 27 tests, and a fetch client that fails soft; CI and Pages
 deploy workflows. Declined to add a third-party API or computer vision, as
 neither served the piece.
+
+## 2026-12-01 — full 3D, particle bodies, a protagonist
+
+23. "I feel it is still not striking enough visually. How does the README
+    currently describe the goal and the form of the whole project?"
+24. "Don't start yet, discuss first: I want it more organic, more ceremonial,
+    or with more impact. I think it needs 3D to get there; it could be
+    particles. I have seen a project that generates jellyfish swimming on
+    screen, with an algorithm deciding how each looks, but I don't want to
+    make the same thing. What ideas do you have?"
+25. "No 2D form at all, fully 3D. I would rather the bodies be made of
+    gathered particles. Three.js can be brought in. Don't start yet, I want
+    to discuss: the protagonist feels weak now. How can people follow the
+    creature they made, with a 3D camera?"
+26. "Build the 3D version; the rest can be done the way you said. Start."
+
+Outcome: the 2D renderer, camera and director were removed. The engine is
+unchanged and still flat; depth is given to death. Bodies are 200 particles
+each, animated in the vertex shader from one float texture. Death is a fall
+to a bed that every death raises, and remains send a thread of gold up into
+the newborns they rewrite. The camera tells three acts (life, the fall,
+after), with time slowed while a life is followed and sped up at the grave.
+A tagged copy of the 2D version (`2d-final`) was kept.

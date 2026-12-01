@@ -1,9 +1,10 @@
-import { FAMILY_NAME, bodyGenesFor, drawLifeform, familyOf, type Family } from '../render/morphology';
+import { FAMILY_NAME, bodyGenesFor, familyOf, type Family } from '../render/morphology';
 import type { Genome } from '../sim';
 
 /**
- * The Genesis panel: a visitor sets five traits, watches the body change,
- * and then chooses where in the world the lifeform begins.
+ * The Genesis panel: a visitor sets five traits and then chooses where in the
+ * world the lifeform begins. The body itself is shown in the world, at the
+ * centre of the view, re-forming as the traits change.
  */
 
 interface Trait {
@@ -31,11 +32,11 @@ export interface GenesisPanel {
   isOpen(): boolean;
   /** Text shown while the visitor hovers the world to choose a place. */
   setGroundInfo(text: string): void;
-  /** Called every frame so the preview breathes. */
-  animate(seconds: number): void;
 }
 
 export interface GenesisCallbacks {
+  /** The body has changed: a trait was moved, or another body was asked for. */
+  onGenome(genome: Genome): void;
   /** The visitor has finished the body and wants to choose a place. */
   onChoosePlace(genome: Genome): void;
   onCancel(): void;
@@ -53,11 +54,9 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
   let seed = Math.floor(Math.random() * 0xffffffff);
   /** Where inside its family's range this body sits. Re-rolled by ANOTHER BODY. */
   let variation: [number, number] = [Math.random() * 0.4 - 0.2, Math.random() * 0.4 - 0.2];
-  let placing = false;
 
   root.innerHTML = `
     <div class="panel-title">GENESIS <span>/ CREATE A LIFEFORM</span></div>
-    <canvas class="preview" width="560" height="440"></canvas>
     <div class="summary"></div>
     <div class="traits"></div>
     <div class="actions">
@@ -66,18 +65,16 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     </div>
     <div class="placing" hidden>
       <div class="placing-title">CHOOSE WHERE IT BEGINS</div>
-      <p>The world now shows only its ground. Every ring is a death. Whoever lies under a birth rewrites the newborn's genes.</p>
+      <p>The world now shows only its bed, raised wherever lives have ended. Whoever lies under a birth rewrites the newborn's genes. Drag to look around, then choose a place.</p>
       <div class="ground-info">Move over the world.</div>
       <button class="ghost" data-action="back">BACK</button>
     </div>
     <button class="close" data-action="close" aria-label="Close">×</button>
   `;
 
-  const preview = root.querySelector<HTMLCanvasElement>('.preview')!;
-  const ctx = preview.getContext('2d')!;
   const summary = root.querySelector<HTMLDivElement>('.summary')!;
   const traitsEl = root.querySelector<HTMLDivElement>('.traits')!;
-  const editing = [preview, summary, traitsEl, root.querySelector<HTMLDivElement>('.actions')!];
+  const editing = [summary, traitsEl, root.querySelector<HTMLDivElement>('.actions')!];
   const placingEl = root.querySelector<HTMLDivElement>('.placing')!;
   const groundInfo = root.querySelector<HTMLDivElement>('.ground-info')!;
 
@@ -96,6 +93,7 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
       values[trait.key] = Number(input.value) / 100;
       valueEl.textContent = input.value;
       updateSummary();
+      callbacks.onGenome(genome());
     });
     traitsEl.append(row);
   }
@@ -128,7 +126,6 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
   }
 
   function setPlacing(on: boolean): void {
-    placing = on;
     for (const el of editing) el.hidden = on;
     placingEl.hidden = !on;
   }
@@ -138,6 +135,8 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     if (action === 'reroll') {
       seed = Math.floor(Math.random() * 0xffffffff);
       variation = [Math.random() * 0.4 - 0.2, Math.random() * 0.4 - 0.2];
+      updateSummary();
+      callbacks.onGenome(genome());
     } else if (action === 'place') {
       setPlacing(true);
       callbacks.onChoosePlace(genome());
@@ -155,6 +154,7 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
       setPlacing(false);
       root.hidden = false;
       updateSummary();
+      callbacks.onGenome(genome());
     },
     close() {
       root.hidden = true;
@@ -163,16 +163,6 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     isOpen: () => !root.hidden,
     setGroundInfo(text) {
       groundInfo.textContent = text;
-    },
-    animate(seconds) {
-      if (root.hidden || placing) return;
-      ctx.clearRect(0, 0, preview.width, preview.height);
-      drawLifeform(ctx, genome(), preview.width / 2, preview.height / 2, {
-        radius: preview.height * 0.3,
-        time: seconds,
-        heading: -Math.PI / 2 + 0.25 * Math.sin(seconds * 0.4),
-        speed: 0.5 + 0.3 * Math.sin(seconds * 0.7),
-      });
     },
   };
   return panel;

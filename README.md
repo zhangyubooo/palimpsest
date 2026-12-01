@@ -1,8 +1,14 @@
 # PALIMPSEST
 
-**An Ecology of Memory.** A persistent 2D artificial-life world: visitors write a
-lifeform into it, the lifeform moves, breeds and dies, and its death is printed
-into the ground, where it keeps changing the lives that come after.
+**An Ecology of Memory.** A persistent artificial-life world, shown in three
+dimensions with bodies made of particles. A visitor makes a lifeform and stays
+with it: it swims, breeds and dies, its particles fall to the bed, and from the
+grave the visitor watches what it goes on to change in lives that were never
+its own.
+
+The simulation is flat. The third dimension is given to death: the living are
+in the upper water, the dead fall, and the bed is raised over time by
+everything that has fallen on it.
 
 15-113 Project 3, Fall 2026. Yubo Zhang.
 
@@ -21,6 +27,7 @@ into the ground, where it keeps changing the lives that come after.
 | 7 | Line-drawn morphology and the death animation | done |
 | 7b | Camera with zoom, follow and an auto director; four body plans; far and near levels of detail; colour by lineage | done |
 | 7c | Observatory (four charts), touch input and phone layout, shared archive (API + database) | done |
+| 9 | Full 3D: particle bodies, the fall, the bed, a camera in three acts (Three.js) | done |
 | 8 | CI and deploy | workflows written; needs the Render and Pages settings below |
 
 ## Run it
@@ -34,31 +41,43 @@ npm run control  # experiment: remains pull on vs off
 npm run stranger # experiment: does it matter where a lifeform lands?
 ```
 
-Scroll or pinch to zoom, drag to pan, click or tap a body to follow it and open its archive
-page. Left alone for 20 seconds, the camera directs itself. Keys: `0` overview,
-`A` auto camera on/off, `M` memory view (ground only), `G` genesis,
-`D` observatory, `Esc` close,
-`space` pause, `←` / `→` speed, `R` new world. The world is saved in the browser; `?seed=7` starts a fresh one.
+The piece is told in three acts. **Life**: the camera stays behind one body,
+yours or one you click, and time runs slowly. **The fall**: when it dies the
+camera goes down with its particles to the bed. **After**: the camera waits at
+the grave while time runs fast, and counts what the dead go on to change;
+from there you can follow a descendant, follow a stranger it rewrote, or leave.
+
+Drag to look around, scroll or pinch to move closer, click or tap a body to
+stay with it, click a mound to open its archive page. Left alone, the piece
+finds the eldest body and shows its ending. Keys: `Esc` or `0` leave to the
+overview, `A` let it run by itself, `M` memory view (bed only), `G` genesis,
+`D` observatory, `space` pause, `←` / `→` pace, `R` new world. A new world is
+run for 6,000 ticks before it is shown, so it already has a past. The world is
+saved in the browser; `?seed=7` starts a fresh one.
 
 ## How it is built
 
 - `src/sim/` is the engine. It is plain TypeScript with no DOM or renderer
   imports, so the same code runs in the browser, in tests and in the sweep
   script. Same seed and same config always give the same world.
-- `src/render/` draws the world with WebGL2 and hand-written GLSL, no
-  framework. Three draw calls: the ground (food, trail and fertility packed
-  into one texture), the remains, and the organisms as point sprites. It only
-  reads the world.
-- `src/render/camera.ts` is a camera over the wrapping world: zoom, pan, glide,
-  and lock onto a moving body.
-- `src/ui/director.ts` moves the camera when nobody else does, cycling through
-  wide, elder, crowd and newborn shots.
-- `src/render/morphology.ts` draws a lifeform as a line figure from its genome.
-  There are four body plans (radial, filament, orbiform, colonial), chosen by
-  two heritable genes, and every body bends with its own movement.
-- `src/render/lifeLayer.ts` draws the bodies over the ground: the living, the
-  dying as they break up and sink, and the imprint each body leaves behind.
-- `src/ui/genesis.ts` is the Genesis panel: five traits, a live body preview,
+- `src/render3d/` shows the world with Three.js and hand-written GLSL. It
+  only reads the world.
+  - `bodies.ts` turns a genome into 200 particles: where each one rests and
+    how it moves. Four body plans (radial, filament, orbiform, colonial),
+    chosen by two heritable genes.
+  - `glsl.ts` holds the shaders. Every particle of every body is one draw
+    call; each body is one row of a small float texture (position, heading,
+    energy, alive or dying), and the vertex shader does all the animation,
+    including birth (particles gather) and death (they let go and fall).
+  - `scene.ts` owns the scene and the camera. It keeps the sediment field
+    that raises the bed under each death, starts a thread of gold from the
+    bed to a newborn whenever remains rewrite its genes, and wraps everything
+    around the camera's focus so the world has no edge.
+- `src/main.ts` is the three acts as a small state machine (overview, follow,
+  fall, after, studio), and sets the pace of time for each.
+- `src/render/morphology.ts` draws a lifeform as a line figure, used for the
+  plates in the archive, and names the body plans.
+- `src/ui/genesis.ts` is the Genesis panel: five traits, the body re-forming in the world as they change,
   then a click on the ground to choose where the lifeform begins.
 - `src/ui/specimen.ts` is the archive page of one lifeform: body, lifespan,
   cause of death, descendants, strangers rewritten, range and lineage. Each
