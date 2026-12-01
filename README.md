@@ -20,7 +20,8 @@ into the ground, where it keeps changing the lives that come after.
 | 6 | Archive: specimen pages, lineage, remains-influence count, save and return | done |
 | 7 | Line-drawn morphology and the death animation | done |
 | 7b | Camera with zoom, follow and an auto director; four body plans; far and near levels of detail; colour by lineage | done |
-| 8 | Tests, CI, deploy | next |
+| 7c | Observatory (four charts), touch input and phone layout, shared archive (API + database) | done |
+| 8 | CI and deploy | workflows written; needs the Render and Pages settings below |
 
 ## Run it
 
@@ -33,9 +34,10 @@ npm run control  # experiment: remains pull on vs off
 npm run stranger # experiment: does it matter where a lifeform lands?
 ```
 
-Scroll to zoom, drag to pan, click a body to follow it and open its archive
+Scroll or pinch to zoom, drag to pan, click or tap a body to follow it and open its archive
 page. Left alone for 20 seconds, the camera directs itself. Keys: `0` overview,
-`A` auto camera on/off, `M` memory view (ground only), `G` genesis, `Esc` close,
+`A` auto camera on/off, `M` memory view (ground only), `G` genesis,
+`D` observatory, `Esc` close,
 `space` pause, `←` / `→` speed, `R` new world. The world is saved in the browser; `?seed=7` starts a fresh one.
 
 ## How it is built
@@ -63,6 +65,12 @@ page. Left alone for 20 seconds, the camera directs itself. Keys: `0` overview,
   page has its own address (`#/specimen/271`).
 - `src/ui/storage.ts` saves the world in IndexedDB. On return, the engine
   fast-forwards without drawing to catch up on the time away (capped).
+- `src/ui/history.ts` samples the world's statistics over time and
+  `src/ui/observatory.ts` draws them as four charts: species, gene drift,
+  blood against ground, and the control experiment.
+- `src/ui/cloud.ts` talks to the shared archive with `fetch`. The piece works
+  without it: every call fails soft.
+- `server/` is the shared archive: a Flask API over Postgres (SQLite in tests).
 - `scripts/sweep.ts` runs the engine over a grid of settings and reports which
   ones keep a population alive without pinning it at the cap.
 - `tests/` checks determinism, invariants (energy, position and gene ranges,
@@ -150,3 +158,46 @@ entirely, which is the normal fate of a newcomer in a settled world.
 
 If the population falls below a floor, the world restarts one genome from its
 remains, so a world with a history never stays dead.
+
+## The shared archive
+
+Each visitor's world lives in their own browser. The shared archive is what
+they have in common: when a lifeform a visitor created dies, the browser files
+it with a small server, and from then on it has an address anyone can open
+(`#/shared/42`). What it goes on to leave behind, descendants and strangers
+rewritten, is sent again as it grows. The observatory shows the totals across
+every world.
+
+```
+browser  --fetch-->  Flask API (server/app.py, on Render)  -->  Postgres (Neon)
+```
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/specimens` | File a specimen. Returns it with an edit token, once. |
+| `PUT /api/specimens/<id>` | Update its legacy. Needs the token; numbers can only grow. |
+| `GET /api/specimens/<id>` | One specimen. |
+| `GET /api/specimens?limit=30` | The most recent. |
+| `GET /api/stats` | Totals across every world. |
+
+Every field of a filed specimen is validated, bodies are capped at 32 KB,
+writes are rate-limited per address, and the browser may only call the API
+from the site's own origin. There are no API keys in the browser: the only
+secret, the database address, is an environment variable on the server.
+
+### Running and deploying it
+
+```bash
+pip install -r server/requirements.txt pytest
+python -m pytest server           # 27 tests, on SQLite
+cd server && flask --app app run  # local API on SQLite; set VITE_API_URL=http://127.0.0.1:5000 in .env.local
+```
+
+Render: Web Service, root directory `server`, build
+`pip install -r requirements.txt`, start `gunicorn app:app`, environment
+`DATABASE_URL` (the Neon connection string) and `ALLOWED_ORIGIN`
+(`https://zhangyubooo.github.io`). Tables are created on first start.
+
+GitHub Pages: Settings → Pages → Source: GitHub Actions. Settings → Secrets and
+variables → Actions → Variables → `VITE_API_URL` = the Render address. Every
+push to `main` then tests, builds and deploys.

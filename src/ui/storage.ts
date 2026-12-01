@@ -1,4 +1,5 @@
 import type { World } from '../sim';
+import type { History } from './history';
 
 /**
  * Saves the world in the browser (IndexedDB) so it is still there when the
@@ -11,6 +12,18 @@ export interface SavedWorld {
   mine: number[];
   /** Date.now() at the moment of saving. */
   savedAt: number;
+  /** Samples for the observatory's charts. */
+  history?: History;
+  /** Which of the visitor's dead have been filed in the shared archive. */
+  shares?: Share[];
+}
+
+export interface Share {
+  localId: number;
+  cloudId: number;
+  editToken: string;
+  /** descendants + influence + kinInfluence as last sent, to know when to send again. */
+  sent: number;
 }
 
 const DB_NAME = 'palimpsest';

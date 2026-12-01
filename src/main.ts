@@ -12,10 +12,14 @@ import {
   type Remains,
   type World,
 } from './sim';
+import { familyOf } from './render/morphology';
+import { cloudEnabled, fetchRecent, fetchSpecimen, fetchStats, fileSpecimen, updateSpecimen } from './ui/cloud';
 import { Director } from './ui/director';
 import { createGenesisPanel } from './ui/genesis';
-import { createSpecimenPanel, specimenNumber } from './ui/specimen';
-import { clearWorld, loadWorld, saveWorld } from './ui/storage';
+import { Descendants, newHistory, record, type History } from './ui/history';
+import { createObservatoryPanel } from './ui/observatory';
+import { createSpecimenPanel, specimenNumber, type ShareState } from './ui/specimen';
+import { clearWorld, loadWorld, saveWorld, type Share } from './ui/storage';
 
 const config = DEFAULT_CONFIG;
 
@@ -30,7 +34,9 @@ const wrapEl = document.querySelector<HTMLDivElement>('#world-wrap')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const markersEl = document.querySelector<HTMLDivElement>('#markers')!;
 const hud = document.querySelector<HTMLDivElement>('#hud')!;
+const toolbar = document.querySelector<HTMLDivElement>('#toolbar')!;
 const createButton = document.querySelector<HTMLButtonElement>('#create')!;
+const memoryButton = document.querySelector<HTMLButtonElement>('#memory')!;
 const renderer = new WorldRenderer(canvas, config);
 const lifeLayer = new LifeLayer(
   document.querySelector<HTMLCanvasElement>('#life')!,
@@ -50,6 +56,8 @@ let lastSave = performance.now();
 
 /** A genome waiting for the visitor to choose its place, or null. */
 let pending: Genome | null = null;
+/** Statistics over time, for the observatory. */
+let history: History = newHistory();
 
 // --- Camera ---------------------------------------------------------------------
 const camera = new Camera(config.size);
@@ -131,9 +139,22 @@ const specimen = createSpecimenPanel(
     // The address bar is the source of truth, so a specimen has a link.
     location.hash = id === null ? '' : `#/specimen/${id}`;
   },
+  (id) => shareStateOf(id),
 );
 
 function route(): void {
+  const shared = location.hash.match(/^#\/shared\/(\d+)$/);
+  if (shared) {
+    // A specimen from the shared archive: fetched, not part of this world.
+    const cloudId = Number(shared[1]);
+    selected.el.hidden = true;
+    following = false;
+    specimen.showShared('loading', cloudId);
+    void fetchSpecimen(cloudId).then((found) => {
+      if (location.hash === `#/shared/${cloudId}`) specimen.showShared(found ?? 'missing', cloudId);
+    });
+    return;
+  }
   const match = location.hash.match(/^#\/specimen\/(\d+)$/);
   if (match) {
     selected.id = Number(match[1]);
@@ -161,22 +182,121 @@ const genesis = createGenesisPanel(document.querySelector<HTMLDivElement>('#gene
   onCancel() {
     pending = null;
     wrapEl.classList.remove('placing');
-    createButton.hidden = genesis.isOpen();
+    toolbar.hidden = genesis.isOpen();
   },
 });
 
 function openGenesis(): void {
+  observatory.close();
   genesis.open();
-  createButton.hidden = true;
+  toolbar.hidden = true;
   touched();
 }
 createButton.addEventListener('click', openGenesis);
+
+// --- Observatory ---------------------------------------------------------------
+
+const observatory = createObservatoryPanel(document.querySelector<HTMLDivElement>('#observatory')!, () => {
+  toolbar.hidden = false;
+});
+
+function openObservatory(): void {
+  observatory.open();
+  toolbar.hidden = true;
+  touched();
+  if (!cloudEnabled) return;
+  observatory.setShared('loading');
+  void Promise.all([fetchStats(), fetchRecent()]).then(([stats, recent]) => {
+    observatory.setShared(stats && recent ? { stats, recent } : 'unavailable');
+  });
+}
+document.querySelector<HTMLButtonElement>('#observe')!.addEventListener('click', openObservatory);
+
+function toggleMemory(): void {
+  showLife = !showLife;
+  memoryButton.textContent = showLife ? 'MEMORY' : 'LIVING';
+}
+memoryButton.addEventListener('click', toggleMemory);
+
+function overview(): void {
+  following = false;
+  camera.lookAt(camera.x, camera.y, camera.minZoom);
+}
+document.querySelector<HTMLButtonElement>('#overview')!.addEventListener('click', overview);
+
+// --- Shared archive ----------------------------------------------------------------
+// When one of the visitor's own lifeforms dies it is filed with the server,
+// and what it goes on to leave behind is sent again from time to time.
+
+const shares = new Map<number, Share>();
+const filing = new Set<number>();
+const failed = new Set<number>();
+const descendants = new Descendants();
+let lastSync = 0;
+const SYNC_EVERY_MS = 30_000;
+
+function shareStateOf(id: number): ShareState {
+  if (!mine.some((m) => m.id === id) || !world.remains.some((r) => r.id === id)) return null;
+  const share = shares.get(id);
+  if (share) return { cloudId: share.cloudId };
+  if (!cloudEnabled || failed.has(id)) return 'unavailable';
+  return 'filing';
+}
+
+function syncShares(now: number): void {
+  if (!cloudEnabled || mine.length === 0) return;
+  descendants.update(world);
+  const due = now - lastSync > SYNC_EVERY_MS;
+  for (const m of mine) {
+    const r = world.remains.find((x) => x.id === m.id);
+    if (!r) continue; // still alive
+    const legacy = { descendants: descendants.of(r.id), influence: r.influence, kinInfluence: r.kinInfluence };
+    const total = legacy.descendants + legacy.influence + legacy.kinInfluence;
+    const share = shares.get(r.id);
+
+    if (!share) {
+      if (filing.has(r.id) || failed.has(r.id)) continue;
+      filing.add(r.id);
+      void fileSpecimen({
+        worldSeed: world.seed,
+        localId: r.id,
+        family: familyOf(r.genome),
+        genome: r.genome,
+        generation: r.generation,
+        lifespan: r.deathTick - r.birthTick,
+        cause: r.cause,
+        x: r.x,
+        y: r.y,
+        path: r.path.slice(0, 400),
+        ...legacy,
+      }).then((filed) => {
+        filing.delete(r.id);
+        if (!filed) {
+          failed.add(r.id); // not retried until the page is reloaded
+          return;
+        }
+        shares.set(r.id, { localId: r.id, cloudId: filed.specimen.id, editToken: filed.editToken, sent: total });
+        save();
+      });
+    } else if (due && total > share.sent) {
+      share.sent = total;
+      void updateSpecimen(share.cloudId, share.editToken, legacy);
+    }
+  }
+  if (due) lastSync = now;
+}
 
 // --- World lifecycle -------------------------------------------------------------
 
 function save(): void {
   lastSave = performance.now();
-  void saveWorld({ world, mine: mine.map((m) => m.id), savedAt: Date.now() }).catch(() => undefined);
+  void saveWorld({
+    world,
+    mine: mine.map((m) => m.id),
+    savedAt: Date.now(),
+    history,
+    shares: [...shares.values()],
+  }).catch(() => undefined);
 }
 
 function reset(newSeed: number): void {
@@ -184,6 +304,10 @@ function reset(newSeed: number): void {
   step = createStepper(config);
   for (const m of mine) m.el.remove();
   mine.length = 0;
+  shares.clear();
+  filing.clear();
+  failed.clear();
+  history = newHistory();
   catchUp = 0;
   lifeLayer.rebuild(world);
   camera.jumpTo(config.size / 2, config.size / 2, camera.minZoom);
@@ -198,6 +322,8 @@ if (seedParam === null) {
     world = saved.world;
     step = createStepper(config);
     for (const id of saved.mine) mine.push(makeMarker(id));
+    for (const share of saved.shares ?? []) shares.set(share.localId, share);
+    history = saved.history ?? newHistory();
     const away = Math.max(0, Date.now() - saved.savedAt) / 1000;
     catchUp = Math.min(MAX_CATCH_UP, Math.floor(away * TICKS_PER_SECOND));
     lifeLayer.rebuild(world);
@@ -220,8 +346,14 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Digit0' || e.code === 'KeyO') {
-    following = false;
-    camera.lookAt(camera.x, camera.y, camera.minZoom);
+    overview();
+    return;
+  }
+  if (e.code === 'KeyD') {
+    if (observatory.isOpen()) {
+      observatory.close();
+      toolbar.hidden = false;
+    } else if (!genesis.isOpen()) openObservatory();
     return;
   }
   if (e.code === 'Space') {
@@ -230,59 +362,38 @@ addEventListener('keydown', (e) => {
   } else if (e.code === 'ArrowRight') ticksPerFrame = Math.min(32, ticksPerFrame * 2);
   else if (e.code === 'ArrowLeft') ticksPerFrame = Math.max(1, ticksPerFrame / 2);
   else if (e.code === 'KeyR') reset(world.seed + 1);
-  else if (e.code === 'KeyM') showLife = !showLife;
+  else if (e.code === 'KeyM') toggleMemory();
   else if (e.code === 'KeyG' && !genesis.isOpen()) openGenesis();
   else if (e.code === 'Escape') location.hash = '';
 });
 
-/** Mouse position as a fraction of the view. */
-function toView(e: MouseEvent): [number, number] {
+/** Pointer position as a fraction of the view. */
+function toView(e: { clientX: number; clientY: number }): [number, number] {
   const rect = canvas.getBoundingClientRect();
   return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height];
 }
-/** Mouse position in world units. */
-function toWorld(e: MouseEvent): [number, number] {
+/** Pointer position in world units. */
+function toWorld(e: { clientX: number; clientY: number }): [number, number] {
   return camera.toWorld(...toView(e));
 }
 /** How close, in world units, a click has to be. Tighter when zoomed in. */
 const pickReach = (base: number) => base / Math.sqrt(camera.zoom);
 
-// Wheel zooms about the pointer. While following, it only changes the distance.
+/** Zooms by `factor` about a point of the view. While following, only the distance changes. */
+function zoomBy(factor: number, at: { clientX: number; clientY: number }): void {
+  if (following) camera.setTargetZoom(camera.targetZoom * factor);
+  else camera.zoomAt(...toView(at), factor);
+}
+
 wrapEl.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
     touched();
-    const factor = Math.exp(-e.deltaY * 0.0016);
-    if (following) camera.setTargetZoom(camera.targetZoom * factor);
-    else camera.zoomAt(...toView(e), factor);
+    zoomBy(Math.exp(-e.deltaY * 0.0016), e);
   },
   { passive: false },
 );
-
-// Dragging pans. A drag is told from a click by how far the pointer moved.
-let dragFrom: { x: number; y: number; cx: number; cy: number } | null = null;
-let dragged = false;
-wrapEl.addEventListener('mousedown', (e) => {
-  touched();
-  dragged = false;
-  if (!pending) dragFrom = { x: e.clientX, y: e.clientY, cx: camera.x, cy: camera.y };
-});
-addEventListener('mouseup', () => {
-  dragFrom = null;
-  wrapEl.classList.remove('dragging');
-});
-addEventListener('mousemove', (e) => {
-  if (!dragFrom) return;
-  const dx = e.clientX - dragFrom.x;
-  const dy = e.clientY - dragFrom.y;
-  if (!dragged && Math.hypot(dx, dy) < 5) return;
-  dragged = true;
-  following = false;
-  wrapEl.classList.add('dragging');
-  const unitsPerPx = camera.spanX / canvas.getBoundingClientRect().width;
-  camera.jumpTo(dragFrom.cx - dx * unitsPerPx, dragFrom.cy - dy * unitsPerPx);
-});
 
 /** The nearest of `things` to (x, y) within `reach`, measured around the world's edges. */
 function nearest<T extends { x: number; y: number }>(things: readonly T[], x: number, y: number, reach: number): T | null {
@@ -302,28 +413,25 @@ function nearest<T extends { x: number; y: number }>(things: readonly T[], x: nu
   return best;
 }
 
-wrapEl.addEventListener('mousemove', (e) => {
-  const [x, y] = toWorld(e);
-  if (!pending) {
-    // Show that a lifeform or a grave under the pointer can be opened.
-    const hit = (showLife && nearest(world.organisms, x, y, pickReach(5))) || nearest(world.remains, x, y, pickReach(3.5));
-    wrapEl.classList.toggle('pickable', !!hit);
-    return;
-  }
+function describeGround(x: number, y: number): void {
   const r: Remains | null = nearest(world.remains, x, y, config.remainsRadius);
   genesis.setGroundInfo(
     r
       ? `BENEATH THIS PLACE\n${specimenNumber(r.id)} · generation ${r.generation}\nrewrote ${r.influence} strangers, ${r.kinInfluence} of its own line`
       : 'BENEATH THIS PLACE\nNo one has died here yet.',
   );
-});
+}
 
-wrapEl.addEventListener('click', (e) => {
-  if (dragged) return;
+/** A tap or click that was not a drag: pick a body, or place the pending lifeform. */
+function tap(e: PointerEvent): void {
   const [x, y] = toWorld(e);
+  // A finger is blunter than a mouse pointer.
+  const reach = e.pointerType === 'touch' ? 1.8 : 1;
   if (!pending) {
     // The living are picked first; in memory view, or where no one is, the dead.
-    const hit = (showLife && nearest(world.organisms, x, y, pickReach(5))) || nearest(world.remains, x, y, pickReach(3.5));
+    const hit =
+      (showLife && nearest(world.organisms, x, y, pickReach(5) * reach)) ||
+      nearest(world.remains, x, y, pickReach(3.5) * reach);
     if (hit) location.hash = `#/specimen/${hit.id}`;
     return;
   }
@@ -333,10 +441,83 @@ wrapEl.addEventListener('click', (e) => {
   pending = null;
   wrapEl.classList.remove('placing');
   genesis.close();
-  createButton.hidden = false;
-  showLife = true;
+  toolbar.hidden = false;
+  if (!showLife) toggleMemory();
   save();
+}
+
+// One pointer drags to pan; two pinch to zoom; a press that does not move is a tap.
+// Pointer events cover mouse, pen and touch with the same code.
+const pointers = new Map<number, { x: number; y: number }>();
+let dragFrom: { x: number; y: number; cx: number; cy: number } | null = null;
+let dragged = false;
+let pinchDistance = 0;
+
+wrapEl.addEventListener('pointerdown', (e) => {
+  touched();
+  wrapEl.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    dragged = false;
+    dragFrom = pending ? null : { x: e.clientX, y: e.clientY, cx: camera.x, cy: camera.y };
+    if (pending) describeGround(...toWorld(e));
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
+    dragged = true; // two fingers are never a tap
+    dragFrom = null;
+  }
 });
+
+wrapEl.addEventListener('pointermove', (e) => {
+  const known = pointers.get(e.pointerId);
+  if (known) {
+    known.x = e.clientX;
+    known.y = e.clientY;
+  }
+
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const distance = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDistance > 0 && distance > 0) {
+      zoomBy(distance / pinchDistance, { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+    }
+    pinchDistance = distance;
+    return;
+  }
+
+  if (dragFrom && known) {
+    const dx = e.clientX - dragFrom.x;
+    const dy = e.clientY - dragFrom.y;
+    if (!dragged && Math.hypot(dx, dy) < 6) return;
+    dragged = true;
+    following = false;
+    wrapEl.classList.add('dragging');
+    const unitsPerPx = camera.spanX / canvas.getBoundingClientRect().width;
+    camera.jumpTo(dragFrom.cx - dx * unitsPerPx, dragFrom.cy - dy * unitsPerPx);
+    return;
+  }
+
+  // Hovering, which only a mouse can do.
+  const [x, y] = toWorld(e);
+  if (pending) {
+    describeGround(x, y);
+  } else if (e.pointerType === 'mouse') {
+    const hit = (showLife && nearest(world.organisms, x, y, pickReach(5))) || nearest(world.remains, x, y, pickReach(3.5));
+    wrapEl.classList.toggle('pickable', !!hit);
+  }
+});
+
+function release(e: PointerEvent, cancelled: boolean): void {
+  const wasOnly = pointers.size === 1 && pointers.has(e.pointerId);
+  pointers.delete(e.pointerId);
+  wrapEl.classList.remove('dragging');
+  dragFrom = null;
+  pinchDistance = 0;
+  if (wasOnly && !dragged && !cancelled) tap(e);
+}
+wrapEl.addEventListener('pointerup', (e) => release(e, false));
+wrapEl.addEventListener('pointercancel', (e) => release(e, true));
 
 // --- Frame ---------------------------------------------------------------------------
 
@@ -350,6 +531,7 @@ function frame(now: number): void {
   } else if (!paused) {
     for (let i = 0; i < ticksPerFrame; i++) lifeLayer.addEvents(step(world));
   }
+  record(history, world);
 
   // Camera: the director when nobody is doing anything, otherwise the visitor.
   const busy = genesis.isOpen() || pending !== null || specimen.current() !== null;
@@ -374,6 +556,8 @@ function frame(now: number): void {
   if (specimen.current() !== null) placeMarker(selected, false);
   specimen.update(world);
   genesis.animate(now / 1000);
+  observatory.update(world, history, mine.map((m) => m.id));
+  if (catchUp === 0) syncShares(now);
 
   if (now - lastSave > SAVE_EVERY_MS && catchUp === 0) save();
 

@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="description" content="PALIMPSEST: a persistent artificial-life world where the dead keep shaping the living." />
     <title>PALIMPSEST</title>
   </head>
   <body>
@@ -14,11 +15,17 @@
         <div id="markers"></div>
       </div>
     </div>
-    <button id="create">CREATE A LIFEFORM</button>
+    <div id="toolbar">
+      <button id="create" class="primary">CREATE A LIFEFORM</button>
+      <button id="observe">OBSERVATORY</button>
+      <button id="memory">MEMORY</button>
+      <button id="overview">OVERVIEW</button>
+    </div>
     <div id="genesis" hidden></div>
+    <div id="observatory" hidden></div>
     <div id="specimen" hidden></div>
     <div id="hud"></div>
-    <div id="help">scroll zoom · drag pan · click a body · 0 overview · A auto camera · M memory · G genesis · space pause · ←/→ speed</div>
+    <div id="help">scroll or pinch to zoom · drag to pan · click a body<br />A auto camera · space pause · ←/→ speed · R new world</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

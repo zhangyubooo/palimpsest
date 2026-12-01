@@ -1,5 +1,6 @@
 import { FAMILY_NAME, drawLifeform, familyOf } from '../render/morphology';
 import { descendsFrom, type Genome, type SimConfig, type World } from '../sim';
+import type { SharedSpecimen } from './cloud';
 
 /**
  * The archive page of one lifeform, living or dead, laid out like a specimen
@@ -66,7 +67,12 @@ function family(genome: Genome): string {
   return FAMILY_NAME[familyOf(genome)];
 }
 
+/** Where one of the visitor's own dead stands with the shared archive. */
+export type ShareState = { cloudId: number } | 'filing' | 'unavailable' | null;
+
 export interface SpecimenPanel {
+  /** Shows a specimen from the shared archive, which is not part of this world. */
+  showShared(state: SharedSpecimen | 'loading' | 'missing', cloudId: number): void;
   open(id: number): void;
   close(): void;
   /** Id of the specimen on show, or null. */
@@ -80,14 +86,20 @@ export function createSpecimenPanel(
   config: SimConfig,
   getWorld: () => World,
   onNavigate: (id: number | null) => void,
+  shareState: (id: number) => ShareState = () => null,
 ): SpecimenPanel {
   let currentId: number | null = null;
   let lastRefresh = -Infinity;
 
   root.addEventListener('click', (e) => {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-action]');
+    const target = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-action], [data-shared], [data-copy]');
     if (!target) return;
-    if (target.dataset.action === 'close') onNavigate(null);
+    if (target.dataset.shared) {
+      location.hash = `#/shared/${target.dataset.shared}`;
+    } else if (target.dataset.copy) {
+      const url = `${location.origin}${location.pathname}#/shared/${target.dataset.copy}`;
+      void navigator.clipboard?.writeText(url).then(() => (target.textContent = 'Copied'));
+    } else if (target.dataset.action === 'close') onNavigate(null);
     else if (target.dataset.id) onNavigate(Number(target.dataset.id));
   });
 
@@ -146,6 +158,7 @@ export function createSpecimenPanel(
         <div><span class="dim">Parent</span> ${record.parentId ? link(record.parentId, world) : '<span class="dim">none — written by a visitor or by the world</span>'}</div>
         <div><span class="dim">Children</span> ${children.length ? shownChildren + more : '<span class="dim">none</span>'}</div>
       </div>
+      ${shareHtml(shareState(record.id))}
     `;
 
     const body = root.querySelector<HTMLCanvasElement>('.specimen-body')!;
@@ -161,6 +174,51 @@ export function createSpecimenPanel(
   }
 
   return {
+    showShared(state, cloudId) {
+      currentId = null;
+      root.hidden = false;
+      const head = `
+        <button class="close" data-action="close" aria-label="Close">×</button>
+        <div class="panel-title">SHARED ARCHIVE <span>/ FROM ANOTHER WORLD</span></div>`;
+      if (state === 'loading' || state === 'missing') {
+        root.innerHTML = `${head}<p class="missing">${
+          state === 'loading'
+            ? `Fetching specimen S-${cloudId}. The archive may take up to a minute to wake.`
+            : `Specimen S-${cloudId} could not be found, or the archive is not reachable.`
+        }</p>`;
+        return;
+      }
+      const s = state;
+      root.innerHTML = `${head}
+        <div class="specimen-number">S-${String(s.id).padStart(4, '0')}</div>
+        <div class="specimen-family">${FAMILY_NAME[familyOf(s.genome)]} / Generation ${String(s.generation).padStart(2, '0')}</div>
+        <canvas class="specimen-body" width="560" height="380"></canvas>
+        <dl class="facts">
+          <div><dt>Lifespan</dt><dd>${s.lifespan.toLocaleString('en-US')} ticks</dd></div>
+          <div><dt>Cause of death</dt><dd>${s.cause === 'starvation' ? 'Energy depletion' : 'Old age'}</dd></div>
+          <div><dt>Descendants</dt><dd>${s.descendants}</dd></div>
+          <div class="memory"><dt>Strangers rewritten</dt><dd>${s.influence}</dd></div>
+        </dl>
+        <p class="answer">By blood it reached ${s.descendants}. Through the ground it changed ${s.influence} that were never its own${
+          s.kinInfluence ? `, and ${s.kinInfluence} of its own line` : ''
+        }.</p>
+        <div class="section">RANGE</div>
+        <canvas class="specimen-range" width="560" height="560"></canvas>
+        <div class="section">ORIGIN</div>
+        <div class="lineage"><span class="dim">Written by a visitor into world ${s.worldSeed}, where it was ${specimenNumber(s.localId)}.${
+          s.createdAt ? ` Filed ${new Date(s.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''
+        }</span></div>`;
+      const body = root.querySelector<HTMLCanvasElement>('.specimen-body')!;
+      drawLifeform(body.getContext('2d')!, s.genome, body.width / 2, body.height / 2, {
+        radius: body.height * 0.3,
+        heading: -Math.PI / 2,
+        speed: 0.45,
+        time: 1,
+        color: '#c7ac77',
+      });
+      drawRange(root.querySelector<HTMLCanvasElement>('.specimen-range')!, { alive: false, path: s.path }, config);
+      root.scrollTop = 0;
+    },
     open(id) {
       currentId = id;
       root.hidden = false;
@@ -189,7 +247,7 @@ export function createSpecimenPanel(
 }
 
 /** The path it walked, on a map of the whole world. */
-function drawRange(canvas: HTMLCanvasElement, record: Record, config: SimConfig): void {
+function drawRange(canvas: HTMLCanvasElement, record: Pick<Record, 'alive' | 'path'>, config: SimConfig): void {
   const ctx = canvas.getContext('2d')!;
   const scale = canvas.width / config.size;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -232,4 +290,16 @@ function drawRange(canvas: HTMLCanvasElement, record: Record, config: SimConfig)
   ctx.beginPath();
   ctx.arc(path[path.length - 2] * scale, path[path.length - 1] * scale, 5, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/** The line on a visitor's own dead that says whether it has an address anyone can open. */
+function shareHtml(state: ShareState): string {
+  if (state === null) return '';
+  const body =
+    state === 'filing'
+      ? '<span class="dim">Being filed in the shared archive…</span>'
+      : state === 'unavailable'
+        ? '<span class="dim">The shared archive is not reachable. This specimen stays in this browser.</span>'
+        : `Filed as <a data-shared="${state.cloudId}">S-${String(state.cloudId).padStart(4, '0')}</a>. <a data-copy="${state.cloudId}">Copy link</a>`;
+  return `<div class="section">SHARED ARCHIVE</div><div class="lineage">${body}</div>`;
 }

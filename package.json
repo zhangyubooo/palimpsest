@@ -11,6 +11,7 @@
     "test": "vitest run",
     "sweep": "tsx scripts/sweep.ts",
     "control": "tsx scripts/control.ts",
+    "control:series": "tsx scripts/controlSeries.ts",
     "stranger": "tsx scripts/stranger.ts"
   },
   "devDependencies": {

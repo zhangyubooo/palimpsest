@@ -87,3 +87,21 @@ Outcome: a camera (zoom, pan, follow, lock-on) and a director that cuts between
 shots on its own; the view fills the window; four body plans whose limbs,
 tails and cells move with the body; far away bodies are marks with wakes and
 close up they are full figures; bodies are tinted by a gene so kin look alike.
+
+## 2026-12-01 — course checklist: data, phones, shared archive
+
+18. (Pasting the course's list of seven technical criteria.) "How many of
+    these does it meet now?"
+19. "What is the most it could meet?"
+20. "Leaving out anything that is just padding, what is the most solid thing
+    to add that best shows portfolio ability?"
+21. "Do 1, 2 and 3. First tell me what you need for Render and Neon; after I
+    give it to you, do it all together."
+22. "No problem."
+
+Outcome: an observatory with four hand-drawn charts fed by sampled history and
+a precomputed control series; pointer-event input (drag, pinch, tap) and a
+phone layout; a Flask + Postgres shared archive with validation, edit tokens,
+rate limiting and 27 tests, and a fetch client that fails soft; CI and Pages
+deploy workflows. Declined to add a third-party API or computer vision, as
+neither served the piece.
