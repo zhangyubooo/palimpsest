@@ -4,7 +4,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { Genome, Organism, Remains, SimConfig, World, WorldEvent } from '../sim';
-import { PARTICLES, buildBody } from './bodies';
+import { HERO_PARTICLES, PARTICLES, buildBody } from './bodies';
 import { BED_FRAG, BED_VERT, BODY_VERT, HAZE_FRAG, HAZE_VERT, POINT_FRAG, RISE_VERT, SNOW_VERT } from './glsl';
 
 /**
@@ -65,10 +65,10 @@ interface Dying {
 /** Settings of the camera for each mode: distance, tilt, and where things fade. */
 const RIG: Record<ViewMode, { distance: number; pitch: number; fade: [number, number]; min: number; max: number }> = {
   overview: { distance: 150, pitch: 0.95, fade: [108, 124], min: 70, max: 190 },
-  follow: { distance: 23, pitch: 0.36, fade: [62, 104], min: 11, max: 90 },
+  follow: { distance: 16, pitch: 0.42, fade: [62, 104], min: 11, max: 90 },
   fall: { distance: 26, pitch: 0.4, fade: [58, 100], min: 12, max: 60 },
   after: { distance: 30, pitch: -0.1, fade: [62, 104], min: 14, max: 80 },
-  studio: { distance: 21, pitch: 0.2, fade: [48, 90], min: 12, max: 40 },
+  studio: { distance: 14, pitch: 0.45, fade: [48, 90], min: 12, max: 40 },
 };
 
 export class World3D {
@@ -89,15 +89,31 @@ export class World3D {
   private readonly spinAttr: THREE.BufferAttribute;
   private readonly slotOf = new Map<number, number>();
   private readonly warmth = new Map<number, number>();
+  // What is drawn follows the simulation through two soft stages, so that a
+  // world counted in ticks moves without steps, and bodies turn without twitching.
+  private readonly easeX = new Float32Array(SLOTS);
+  private readonly easeY = new Float32Array(SLOTS);
+  private readonly driftX = new Float32Array(SLOTS);
+  private readonly driftY = new Float32Array(SLOTS);
+  private readonly lagMid = new Float32Array(SLOTS);
+  private readonly lagTail = new Float32Array(SLOTS);
   private readonly free: number[] = [];
   private dying: Dying[] = [];
   private previewGenome: Genome | null = null;
 
+  // The one body the camera is with, drawn again from many more particles.
+  private readonly hero: THREE.Points;
+  private readonly bodyMaterial: THREE.ShaderMaterial;
+  private heroSlot = -1;
+  private heroGenome: Genome | null = null;
+
   // Ground
   private readonly sediment: Float32Array;
+  /** How recently each place was fallen on. It fades in real time; the height does not. */
+  private readonly fresh: Float32Array;
+  private freshAt = 0;
   private readonly sedimentPixels: Uint8Array;
   private readonly sedimentTexture: THREE.DataTexture;
-  private sedimentDirty = true;
   private readonly trailPixels: Uint8Array;
   private readonly trailTexture: THREE.DataTexture;
   private readonly remainsById = new Map<number, Remains>();
@@ -146,6 +162,7 @@ export class World3D {
 
     // Sediment and trail as textures the shaders can read.
     this.sediment = new Float32Array(size * size);
+    this.fresh = new Float32Array(size * size);
     this.sedimentPixels = new Uint8Array(size * size * 4);
     this.sedimentTexture = new THREE.DataTexture(this.sedimentPixels, size, size, THREE.RGBAFormat);
     this.trailPixels = new Uint8Array(size * size * 4);
@@ -199,7 +216,23 @@ export class World3D {
     this.bodyGeometry.setAttribute('aSpin', this.spinAttr);
     this.bodyGeometry.setAttribute('aSlot', new THREE.BufferAttribute(slots, 1));
     this.bodyGeometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 4));
-    this.scene.add(this.points(this.bodyGeometry, BODY_VERT));
+    const bodies = this.points(this.bodyGeometry, BODY_VERT, { uSkip: { value: -1 }, uFine: { value: new THREE.Vector3(1, 1, 0) } });
+    this.bodyMaterial = bodies.material as THREE.ShaderMaterial;
+    this.scene.add(bodies);
+
+    const heroGeometry = new THREE.BufferGeometry();
+    const heroRand = new Float32Array(HERO_PARTICLES * 4);
+    for (let i = 0; i < heroRand.length; i++) heroRand[i] = Math.random();
+    heroGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HERO_PARTICLES * 3), 3));
+    heroGeometry.setAttribute('aAnim', new THREE.BufferAttribute(new Float32Array(HERO_PARTICLES * 4), 4));
+    heroGeometry.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(HERO_PARTICLES), 1));
+    heroGeometry.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(HERO_PARTICLES * 3), 3));
+    heroGeometry.setAttribute('aSpin', new THREE.BufferAttribute(new Float32Array(HERO_PARTICLES), 1));
+    heroGeometry.setAttribute('aSlot', new THREE.BufferAttribute(new Float32Array(HERO_PARTICLES), 1));
+    heroGeometry.setAttribute('aRand', new THREE.BufferAttribute(heroRand, 4));
+    this.hero = this.points(heroGeometry, BODY_VERT, { uSkip: { value: -1 }, uFine: { value: new THREE.Vector3(0.4, 1.1, 1) } });
+    this.hero.visible = false;
+    this.scene.add(this.hero);
 
     // --- Gold rising from remains into newborns -----------------------------------
     const riseTotal = RISE_EFFECTS * RISE_PARTICLES;
@@ -272,16 +305,17 @@ export class World3D {
     // --- Bloom: light that spills a little past its source -------------------------------
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.75, 0.12);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.6, 0.14);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
 
-  private points(geometry: THREE.BufferGeometry, vertexShader: string): THREE.Points {
+  private points(geometry: THREE.BufferGeometry, vertexShader: string, own: Record<string, THREE.IUniform> = {}): THREE.Points {
     const points = new THREE.Points(
       geometry,
       new THREE.ShaderMaterial({
-        uniforms: this.uniforms,
+        // The shared uniforms are shared by reference, so one update reaches every material.
+        uniforms: { ...this.uniforms, ...own },
         vertexShader,
         fragmentShader: POINT_FRAG,
         transparent: true,
@@ -309,7 +343,7 @@ export class World3D {
   }
 
   /** A death raises the bed where it fell, most at the centre. */
-  private settle(x: number, y: number, amount: number): void {
+  private settle(x: number, y: number, amount: number, glow = 1): void {
     const size = this.config.size;
     const reach = 5;
     const cx = Math.floor(x);
@@ -317,10 +351,11 @@ export class World3D {
     for (let dy = -reach; dy <= reach; dy++) {
       for (let dx = -reach; dx <= reach; dx++) {
         const falloff = Math.exp(-(dx * dx + dy * dy) / 7);
-        this.sediment[this.wrap(cy + dy) * size + this.wrap(cx + dx)] += amount * falloff;
+        const at = this.wrap(cy + dy) * size + this.wrap(cx + dx);
+        this.sediment[at] += amount * falloff;
+        this.fresh[at] = Math.min(1, this.fresh[at] + 0.7 * glow * falloff);
       }
     }
-    this.sedimentDirty = true;
   }
 
   /** Height of the bed, in scene units, under a world point. */
@@ -342,10 +377,12 @@ export class World3D {
       this.bodyData[slot * 16 + 8] = -1;
     }
     this.sediment.fill(0);
+    this.fresh.fill(0);
     this.remainsById.clear();
     for (const r of world.remains) {
       this.remainsById.set(r.id, r);
-      this.settle(r.x, r.y, 1);
+      // Those who died long before the picture began have already gone dark.
+      this.settle(r.x, r.y, 1, 0.7 * Math.exp(-(world.tick - r.deathTick) / 700));
     }
     this.wakePoints.length = 0;
   }
@@ -432,7 +469,12 @@ export class World3D {
       this.bodyData[slot * 16] = o.x;
       this.bodyData[slot * 16 + 1] = o.y;
       this.bodyData[slot * 16 + 3] = Math.atan2(o.vy, o.vx);
-      this.bodyData[slot * 16 + 15] = 0;
+      this.bodyData[slot * 16 + 4] = 0;
+      this.easeX[slot] = o.x;
+      this.easeY[slot] = o.y;
+      this.driftX[slot] = o.vx;
+      this.driftY[slot] = o.vy;
+      this.lagMid[slot] = this.lagTail[slot] = this.bodyData[slot * 16 + 3];
       this.warmth.set(o.id, this.warmthOf(world, o.id, mine));
     }
     return slot;
@@ -450,6 +492,49 @@ export class World3D {
     }
     position.needsUpdate = slots.needsUpdate = start.needsUpdate = true;
     this.riseNext = (this.riseNext + 1) % RISE_EFFECTS;
+  }
+
+  /** Chooses which body, if any, is drawn in detail this frame, and grows it if it is new. */
+  private chooseHero(world: World, view: ViewState): void {
+    let slot = -1;
+    let genome: Genome | null = null;
+    if (this.previewGenome) {
+      slot = PREVIEW_SLOT;
+      genome = this.previewGenome;
+    } else if (view.mode === 'follow' && view.subjectId !== null) {
+      const o = world.organisms.find((x) => x.id === view.subjectId);
+      const s = this.slotOf.get(view.subjectId);
+      if (o && s !== undefined) {
+        slot = s;
+        genome = o.genome;
+      }
+    }
+    // Once it dies it keeps its detail all the way down.
+    if (slot < 0 && this.heroSlot >= 0 && this.dying.some((d) => d.slot === this.heroSlot)) {
+      slot = this.heroSlot;
+      genome = this.heroGenome;
+    }
+    if (slot !== this.heroSlot || genome !== this.heroGenome) {
+      this.heroSlot = slot;
+      this.heroGenome = genome;
+      if (genome) {
+        const body = buildBody(genome, HERO_PARTICLES);
+        const g = this.hero.geometry;
+        const set = (name: string, values: Float32Array) => {
+          const attr = g.getAttribute(name) as THREE.BufferAttribute;
+          (attr.array as Float32Array).set(values);
+          attr.needsUpdate = true;
+        };
+        set('position', body.rest);
+        set('aAnim', body.anim);
+        set('aSize', body.size);
+        set('aColor', body.color);
+        set('aSpin', body.spin);
+        set('aSlot', new Float32Array(HERO_PARTICLES).fill(slot));
+      }
+    }
+    this.hero.visible = slot >= 0;
+    this.bodyMaterial.uniforms.uSkip.value = slot;
   }
 
   // ---------------------------------------------------------------- camera input
@@ -530,28 +615,43 @@ export class World3D {
     const data = this.bodyData;
     const subject = view.subjectId;
     const close = view.mode !== 'overview';
-    const glide = 1 - Math.exp(-dt * 12);
-    const swing = 1 - Math.exp(-dt * 2.6);
+    const step = Math.max(dt, 1 / 240);
+    const glide = 1 - Math.exp(-step * 9);
+    const settle = 1 - Math.exp(-step * 3);
+    const swing = 1 - Math.exp(-step * 3.2);
+    const follow = 1 - Math.exp(-step * 2.2);
     for (const o of world.organisms) {
       const slot = this.slotFor(world, o, view.mine);
       const at = slot * 16;
-      const speed = Math.min(1, Math.sqrt(o.vx * o.vx + o.vy * o.vy) / this.config.baseSpeed);
       const g = o.genome;
-      // The simulation moves in ticks; the picture glides between them.
-      data[at] = this.wrap(data[at] + this.delta(data[at], o.x) * glide);
-      data[at + 1] = this.wrap(data[at + 1] + this.delta(data[at + 1], o.y) * glide);
+      // The simulation moves in ticks; the picture glides after it in two stages.
+      this.easeX[slot] = this.wrap(this.easeX[slot] + this.delta(this.easeX[slot], o.x) * glide);
+      this.easeY[slot] = this.wrap(this.easeY[slot] + this.delta(this.easeY[slot], o.y) * glide);
+      const movedX = this.delta(data[at], this.easeX[slot]) * glide;
+      const movedY = this.delta(data[at + 1], this.easeY[slot]) * glide;
+      data[at] = this.wrap(data[at] + movedX);
+      data[at + 1] = this.wrap(data[at + 1] + movedY);
       data[at + 2] = Math.sin(seconds * 0.5 + o.id * 1.3) * 0.9; // each body rides a little up and down
-      // Headings are eased, so a body comes round rather than snaps, and it bends while it does.
-      const want = speed > 0.03 ? Math.atan2(o.vy, o.vx) : data[at + 3];
-      let turn = (want - data[at + 3]) % (Math.PI * 2);
-      if (turn > Math.PI) turn -= Math.PI * 2;
-      else if (turn < -Math.PI) turn += Math.PI * 2;
-      data[at + 3] += turn * swing;
-      data[at + 15] += (Math.max(-1.1, Math.min(1.1, turn * 0.9)) - data[at + 15]) * swing;
-      data[at + 4] = speed;
+      // It faces the way it is seen to be going, averaged over a moment, not
+      // the way the last tick pushed it.
+      this.driftX[slot] += (movedX / step - this.driftX[slot]) * settle;
+      this.driftY[slot] += (movedY / step - this.driftY[slot]) * settle;
+      const drift = Math.hypot(this.driftX[slot], this.driftY[slot]);
+      if (drift > 0.6) {
+        let turn = (Math.atan2(this.driftY[slot], this.driftX[slot]) - data[at + 3]) % (Math.PI * 2);
+        if (turn > Math.PI) turn -= Math.PI * 2;
+        else if (turn < -Math.PI) turn += Math.PI * 2;
+        data[at + 3] += turn * swing;
+      }
+      // The middle of the body follows the head, and the tail follows the middle.
+      this.lagMid[slot] += (data[at + 3] - this.lagMid[slot]) * follow;
+      this.lagTail[slot] += (this.lagMid[slot] - this.lagTail[slot]) * follow;
+      data[at + 15] = Math.max(-1.4, Math.min(1.4, this.lagMid[slot] - data[at + 3]));
+      data[at + 7] = Math.max(-2.4, Math.min(2.4, this.lagTail[slot] - data[at + 3]));
+      const speed = Math.min(1, Math.sqrt(o.vx * o.vx + o.vy * o.vy) / this.config.baseSpeed);
+      data[at + 4] += (speed - data[at + 4]) * settle;
       data[at + 5] = o.energy / this.config.maxEnergy;
       data[at + 6] = Math.min(1, o.age / GATHER_TICKS);
-      data[at + 7] = g.traceAffinity;
       data[at + 8] = view.showLife ? 0 : -1;
       data[at + 9] = 0;
       const warmth = view.mine.has(o.id) ? 1 : (this.warmth.get(o.id) ?? 0);
@@ -585,24 +685,29 @@ export class World3D {
       data.set(
         [
           this.focusX, this.focusY, 0, seconds * 0.25,
-          0.45 + 0.3 * Math.sin(seconds * 0.6), 0.85, 1, g.traceAffinity,
+          0.45 + 0.3 * Math.sin(seconds * 0.6), 0.85, 1, 0.5 * Math.sin(seconds * 0.5),
           0, 0, 0.6, BODY_RADIUS * (0.8 + 0.3 * g.extension),
-          0.9 + 2.4 * g.metabolism, 0, 1, 0,
+          0.9 + 2.4 * g.metabolism, 0, 1, 0.3 * Math.sin(seconds * 0.5 + 0.6),
         ],
         at,
       );
     }
     this.bodyTexture.needsUpdate = true;
+    this.chooseHero(world, view);
 
     // --- Ground textures ---
-    if (this.sedimentDirty && this.frame % 4 === 0) {
+    if (this.frame % 6 === 0) {
+      // The glow of a grave fades over a minute or so of watching.
+      const fade = Math.exp(-(seconds - this.freshAt) / 55);
+      this.freshAt = seconds;
       const px = this.sedimentPixels;
       for (let i = 0, p = 0; i < this.sediment.length; i++, p += 4) {
+        this.fresh[i] *= fade;
         px[p] = (1 - Math.exp(-this.sediment[i] * 0.3)) * 255;
         px[p + 1] = Math.min(255, (world.fertility[i] / this.config.fertilityMax) * 255);
+        px[p + 2] = this.fresh[i] * 255;
       }
       this.sedimentTexture.needsUpdate = true;
-      this.sedimentDirty = false;
     }
     if (this.frame % 2 === 0) {
       const px = this.trailPixels;
@@ -650,13 +755,12 @@ export class World3D {
         const slot = this.slotOf.get(o.id);
         wantX = slot === undefined ? o.x : this.bodyData[slot * 16];
         wantY = slot === undefined ? o.y : this.bodyData[slot * 16 + 1];
-        const speed = Math.hypot(o.vx, o.vy);
-        if (speed > 0.05) {
+        if (slot !== undefined) {
           // Stay behind it, turning late and slowly, so the camera has weight.
-          let turn = (Math.atan2(o.vy, o.vx) - this.heading) % (Math.PI * 2);
+          let turn = (this.bodyData[slot * 16 + 3] - this.heading) % (Math.PI * 2);
           if (turn > Math.PI) turn -= Math.PI * 2;
           else if (turn < -Math.PI) turn += Math.PI * 2;
-          this.heading += turn * ease(0.7);
+          this.heading += turn * ease(0.6);
         }
         wantYaw = this.heading + Math.PI;
       }

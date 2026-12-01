@@ -41,11 +41,19 @@ uniform float uTime;
 uniform float uPixels;      // pixels per world unit at distance 1
 uniform vec2 uFade;         // distance from the focus where things fade out
 uniform float uFallSeconds;
+uniform vec3 uFine;         // point size, light and hardness of edge, scaled down for a body drawn from many more points
+uniform float uSkip;        // a body this draw leaves out, because it is drawn in detail elsewhere
 ${WRAP}
 ${FLOOR}
 
 varying vec3 vColor;
 varying float vAlpha;
+varying float vHard;
+
+/** How far the body's direction, s body-lengths behind the head, lags the head's. */
+float lagAt(float s, float mid, float tail) {
+  return s < 1.0 ? mid * s : mix(mid, tail, min(1.0, (s - 1.0) / 1.2));
+}
 
 const vec3 BONE = vec3(0.89, 0.886, 0.847);
 const vec3 COOL = vec3(0.50, 0.80, 0.74);
@@ -57,12 +65,12 @@ const vec3 MEMORY = vec3(0.92, 0.72, 0.38);
 void main() {
   int row = int(aSlot);
   vec4 a = texelFetch(uBodies, ivec2(0, row), 0); // x, z, y, heading
-  vec4 b = texelFetch(uBodies, ivec2(1, row), 0); // speed, energy, growth, tint
+  vec4 b = texelFetch(uBodies, ivec2(1, row), 0); // speed, energy, growth, tail lag
   vec4 c = texelFetch(uBodies, ivec2(2, row), 0); // state, deadFor, warmth, radius
-  vec4 d = texelFetch(uBodies, ivec2(3, row), 0); // rate, phase, dim, bend
+  vec4 d = texelFetch(uBodies, ivec2(3, row), 0); // rate, phase, dim, mid lag
 
   float state = c.x; // -1 free, 0 living, 1 dying
-  if (state < -0.5) {
+  if (state < -0.5 || abs(aSlot - uSkip) < 0.5) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     return;
@@ -83,19 +91,28 @@ void main() {
   p.y += cos(tt * 1.3 - aAnim.y * 0.7) * aAnim.z * 0.35;
   p *= 1.0 + 0.07 * sin(tt * 0.7 + aRand.x * 6.283) * aAnim.w;         // breath
   // Nothing in a body is ever quite still.
-  p += 0.02 * vec3(sin(tt * 0.9 + aRand.x * 6.283), sin(tt * 0.7 + aRand.y * 6.283), sin(tt * 1.1 + aRand.z * 6.283));
-  // Turning, the head leads and the rest follows round: the body bends along its length.
-  float bend = d.w * p.x;
-  p = vec3(p.x * cos(bend) - p.z * sin(bend), p.y, p.x * sin(bend) + p.z * cos(bend));
+  // Neighbours along a limb drift together, so a line of points stays a line.
+  p += 0.03 * vec3(sin(tt * 0.9 + aAnim.y * 1.3), sin(tt * 0.7 + aAnim.y * 1.7 + 1.0), sin(tt * 1.1 + aAnim.y * 1.1 + 2.0));
   // A hungry body loosens: its particles drift further from where they belong.
-  p += scatter * (0.008 + 0.09 * (1.0 - energy) * (1.0 - energy)) * (0.6 + 0.4 * sin(tt * 2.0 + aRand.w * 6.283));
+  p += scatter * (1.0 - 0.9 * uFine.z) * (0.008 + 0.09 * (1.0 - energy) * (1.0 - energy)) * (0.6 + 0.4 * sin(tt * 2.0 + aRand.w * 6.283));
   // Birth: the particles gather out of the dark.
   float gathered = smoothstep(0.0, 1.0, growth);
   p = mix(scatter * (1.2 + 2.2 * aRand.w), p, gathered) * (0.55 + 0.45 * gathered);
-  p *= R;
+  // The spine. The head turns first; the body behind it is still pointing where
+  // the head pointed a moment ago, so a turn travels down the body as a curve.
+  float back = max(0.0, -p.x);
+  vec2 q = vec2(max(p.x, 0.0), 0.0);
+  float ds = back / 5.0;
+  for (int i = 0; i < 5; i++) {
+    float th = lagAt((float(i) + 0.5) * ds, d.w, b.w);
+    q -= vec2(cos(th), sin(th)) * ds;
+  }
+  // Whatever stands out sideways swings round a little late as well.
+  float across = lagAt(back + 0.8 * abs(p.z), d.w, b.w);
+  q += vec2(-sin(across), cos(across)) * p.z;
 
   float h = a.w;
-  vec3 turned = vec3(p.x * cos(h) - p.z * sin(h), p.y, p.x * sin(h) + p.z * cos(h));
+  vec3 turned = vec3(q.x * cos(h) - q.y * sin(h), p.y, q.x * sin(h) + q.y * cos(h)) * R;
   vec2 centre = aroundFocus(a.xy);
   vec3 pos = vec3(centre.x, a.z, centre.y) + turned;
 
@@ -133,20 +150,28 @@ void main() {
 
   vec4 mv = viewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(size * R * 0.066 * uPixels / max(0.1, -mv.z), 1.3, 26.0);
+  gl_PointSize = clamp(size * uFine.x * R * 0.066 * uPixels / max(0.1, -mv.z), 1.2, 26.0);
   vColor = color;
   // Seen from close the points are large and overlap; each gives less light, so the body keeps its shape.
-  vAlpha = alpha * clamp(12.0 / gl_PointSize, 0.55, 1.0);
+  vAlpha = alpha * uFine.y * clamp(12.0 / gl_PointSize, 0.55, 1.0);
+  vHard = uFine.z;
+  if (uFine.z > 0.5 && state < 0.5) {
+    // Drawn in detail, a body is fine dots of nearly one size: lines, not lights.
+    float px = mix(1.5, 3.6, clamp(aSize / 1.6, 0.0, 1.0)) * (uPixels / 940.0) * 16.0 / max(4.0, -mv.z);
+    gl_PointSize = clamp(px, 1.2, 6.0);
+    vAlpha = alpha * uFine.y * (0.45 + 0.55 * clamp(aSize, 0.0, 1.0));
+  }
 }`;
 
 export const POINT_FRAG = /* glsl */ `
 varying vec3 vColor;
 varying float vAlpha;
+varying float vHard;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   if (d > 1.0 || vAlpha <= 0.002) discard;
-  // A soft point with a bright centre.
-  float glow = pow(1.0 - d, 2.2) * 1.25;
+  // A soft point with a bright centre; or, for a body drawn in fine dots, a small clean disc.
+  float glow = mix(pow(1.0 - d, 2.2) * 1.25, smoothstep(1.0, 0.55, d), vHard);
   gl_FragColor = vec4(vColor * glow * vAlpha, glow * vAlpha);
 }`;
 
@@ -165,8 +190,10 @@ ${FLOOR}
 
 varying vec3 vColor;
 varying float vAlpha;
+varying float vHard;
 
 void main() {
+  vHard = 0.0;
   float t = (uTime - aStart) / 3.2;
   vec4 a = texelFetch(uBodies, ivec2(0, int(aSlot)), 0);
   vec4 c = texelFetch(uBodies, ivec2(2, int(aSlot)), 0);
@@ -203,7 +230,9 @@ uniform float uDepth;
 uniform vec2 uFocus;
 varying vec3 vColor;
 varying float vAlpha;
+varying float vHard;
 void main() {
+  vHard = 0.0;
   vec3 pos;
   pos.x = mod(position.x - uFocus.x + uSpan * 0.5, uSpan) - uSpan * 0.5;
   pos.z = mod(position.z - uFocus.y + uSpan * 0.5, uSpan) - uSpan * 0.5;
@@ -254,15 +283,19 @@ void main() {
   float light = 0.35 + 0.65 * max(0.0, dot(normal, normalize(vec3(0.3, 1.0, 0.2))));
   float fertile = texture(uSediment, vWorld / uWorldSize).g;
 
+  float fresh = texture(uSediment, vWorld / uWorldSize).b;
   vec3 silt = vec3(0.034, 0.050, 0.046) * light;
+  vec3 ochre = vec3(0.30, 0.22, 0.11);
   vec3 gold = vec3(0.86, 0.66, 0.34);
-  // Where many have fallen the ground is made of them, and it shows.
-  float settled = pow(clamp(vHeight, 0.0, 1.0), 1.25);
-  vec3 color = silt + gold * settled * (0.30 + 0.60 * light);
-  color += gold * fertile * 0.10;
+  // Old ground is only earth: where many have fallen it is made of them, but it
+  // no longer shines. The light belongs to those who fell not long ago.
+  float settled = pow(clamp(vHeight, 0.0, 1.0), 1.1);
+  vec3 color = silt + ochre * settled * (0.25 + 0.75 * light);
+  color += gold * fresh * fresh * (0.10 + 0.30 * light);
+  color += gold * fertile * 0.05;
   // Grains that catch the light.
   float grain = hash(floor(vWorld * 2.5));
-  color += gold * step(0.93, grain) * settled * (0.5 + 0.5 * sin(uTime * 1.5 + grain * 40.0)) * 0.55;
+  color += gold * step(0.93, grain) * (0.2 * settled + 0.6 * fresh) * (0.5 + 0.5 * sin(uTime * 1.5 + grain * 40.0)) * 0.4;
 
   float fade = 1.0 - smoothstep(uFade.x, uFade.y, length(vPos.xz));
   // Far away the bed goes into the same dark as the water.
