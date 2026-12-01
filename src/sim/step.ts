@@ -87,6 +87,9 @@ export function createStepper(config: SimConfig): Stepper {
     return [best, bestWeight];
   }
 
+  /** How much a body leans towards carrying on the way it is already going. */
+  const KEEP = 0.9;
+
   return function step(world: World): WorldEvent[] {
     const events: WorldEvent[] = [];
     hash.rebuild(world.organisms);
@@ -192,14 +195,32 @@ export function createStepper(config: SimConfig): Stepper {
       }
 
       const [dirX, dirY] = normalise(
-        wFood * nfx + wWander * Math.cos(o.heading) + wSocial * ncx + wSeparate * sepX + wTrail * ntx + homeX,
-        wFood * nfy + wWander * Math.sin(o.heading) + wSocial * ncy + wSeparate * sepY + wTrail * nty + homeY,
+        wFood * nfx + wWander * Math.cos(o.heading) + wSocial * ncx + wSeparate * sepX + wTrail * ntx + homeX + KEEP * Math.cos(facing),
+        wFood * nfy + wWander * Math.sin(o.heading) + wSocial * ncy + wSeparate * sepY + wTrail * nty + homeY + KEEP * Math.sin(facing),
       );
 
       // Fast metabolism moves faster; resilience trades speed for endurance.
       const topSpeed = config.baseSpeed * (0.6 + 0.6 * g.metabolism) * (1 - 0.4 * g.resilience);
-      o.vx += (dirX * topSpeed - o.vx) * config.turnRate;
-      o.vy += (dirY * topSpeed - o.vy) * config.turnRate;
+      // A body has a course and keeps it. Once in a while it looks at everything
+      // it wants and chooses where to go; then it comes round to that course by
+      // a limited angle each tick and holds it. A choice that differs little
+      // from where it is already going changes nothing. So it travels in lines
+      // and long curves, and cannot spin on the spot or fidget.
+      if (o.aim === undefined || (world.tick + o.id) % config.decideEvery === 0) {
+        o.aim = dirX === 0 && dirY === 0 ? facing : Math.atan2(dirY, dirX);
+      }
+      let turn = (o.aim - facing) % (2 * Math.PI);
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      else if (turn < -Math.PI) turn += 2 * Math.PI;
+      const sharp = Math.abs(turn) / Math.PI; // 0 straight on, 1 right behind
+      if (Math.abs(turn) < config.turnDeadband) turn = 0;
+      else if (turn > config.maxTurn) turn = config.maxTurn;
+      else if (turn < -config.maxTurn) turn = -config.maxTurn;
+      const course = facing + turn;
+      // It slows a little for what lies behind it, as anything turning round does.
+      const pace = speedNow + (topSpeed * (1 - 0.35 * sharp) - speedNow) * config.turnRate;
+      o.vx = Math.cos(course) * pace;
+      o.vy = Math.sin(course) * pace;
 
       // 3. Move and settle energy -------------------------------------------
       o.x = wrap(o.x + o.vx, size);

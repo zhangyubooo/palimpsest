@@ -35,15 +35,15 @@ import { clearWorld, loadWorld, saveWorld, type Share } from './ui/storage';
 
 const config = DEFAULT_CONFIG;
 
-/** Simulation speed at x2, used to work out how much happened while the page was closed. */
-const TICKS_PER_SECOND = 120;
+/** Simulation speed in the overview, used to work out how much happened while the page was closed. */
+const TICKS_PER_SECOND = 48;
 const MAX_CATCH_UP = 30_000;
 /** A new world is run this far before it is shown, so the first thing a visitor sees already has a past. */
 const PREHISTORY = 6000;
 const CATCH_UP_PER_FRAME = 500;
 const SAVE_EVERY_MS = 10_000;
 /** Ticks per frame in each mode, before the visitor's own speed setting. A life is watched slowly. */
-const PACE: Record<ViewMode, number> = { overview: 2, follow: 0.5, fall: 0.25, after: 8, studio: 1 };
+const PACE: Record<ViewMode, number> = { overview: 0.8, follow: 0.3, fall: 0.2, after: 4, studio: 0.5 };
 /** A visitor's lifeform starts well fed, so it has a life worth watching. */
 const VISITOR_ENERGY = 88;
 /** Seconds without input before the piece starts showing itself. */
@@ -468,7 +468,7 @@ addEventListener('keydown', (e) => {
     paused = !paused;
     e.preventDefault();
   } else if (e.code === 'ArrowRight') speed = Math.min(16, speed * 2);
-  else if (e.code === 'ArrowLeft') speed = Math.max(0.25, speed / 2);
+  else if (e.code === 'ArrowLeft') speed = Math.max(0.125, speed / 2);
   else if (e.code === 'KeyR') reset(world.seed + 1);
   else if (e.code === 'KeyM') toggleMemory();
   else if (e.code === 'KeyG' && !genesis.isOpen()) openGenesis();

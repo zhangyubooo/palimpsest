@@ -156,3 +156,17 @@ motion; bed height and bed light separated so only recent graves glow; bodies
 grown as tube-like arms with hairs set in feathers, whorls or spirals, and the
 followed body drawn from 5,600 fine points; a plate that ends a visit and can
 be saved as an image.
+
+33. "Why do creatures sometimes keep circling on the spot? It does not look
+    good, and everything stutters. Can an algorithm limit the angle they turn,
+    and also stop them making many small turns in a row, so that they appear
+    to be heading roughly forward? Also the whole world is a bit fast now;
+    slow it all down. I know the speed can be changed, but even the slowest
+    setting is fast."
+
+Outcome: this was the simulation, not the picture, so the engine was changed:
+bodies now choose a course every 40 ticks, turn towards it at a limited rate,
+and ignore small corrections. Turning fell about sixfold. Food energy and the
+pull home were retuned, all three experiments re-run and the README figures
+replaced (regions are weaker than before; the stranger effect is stronger).
+Every pace was roughly halved and a slower setting added.

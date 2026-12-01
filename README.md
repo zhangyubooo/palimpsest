@@ -127,6 +127,24 @@ cap, and it exposed that `resilience` was a free advantage: every lineage
 evolved towards maximum resilience. Resilient bodies now also eat more slowly,
 and different runs settle on different strategies.
 
+## A note on movement
+
+At first a body's velocity simply relaxed towards whatever it wanted that
+tick. Since what it wants changes every tick (the nearest food is eaten, a
+neighbour moves), bodies turned about 16 radians in every 120 ticks: two and
+a half full circles. On screen that reads as spinning on the spot.
+
+Now a body has a course. Once in 40 ticks it weighs everything it wants and
+chooses where to go, leaning towards carrying on forward; it comes round to
+that course by at most 0.06 radians a tick, and a choice within 0.14 radians
+of where it is already going changes nothing. Turning fell to about 2.7
+radians per 120 ticks, and the share of a path that is net travel rose from
+0.45 to 0.70.
+
+Travelling straighter finds more food, so the population ran to its cap;
+food energy was lowered from 0.4 to 0.35 to bring it back to about the same
+size as before. The experiments below were all run again after this change.
+
 ## Remains, and what the control experiment says
 
 When an organism dies it does three things: its body feeds the cell it died
@@ -147,7 +165,7 @@ Two experiments test whether this mechanism does anything.
 (kappa = 0.15) or off (kappa = 0), and measures the living population after
 30 000 ticks.
 
-- **Diversity** falls from about 0.27 to about 0.20 (mean standard deviation
+- **Diversity** falls from about 0.22 to about 0.17 (mean standard deviation
   of the genes). The dead make the living more alike.
 - At kappa = 0.35 diversity fell much further and populations shrank, so the
   default is 0.15.
@@ -161,8 +179,17 @@ whole world several times in a lifetime.
 
 Slowing them down killed the population, because they could no longer find
 food. What worked was giving every organism a home: a pull back towards its
-birthplace that grows with distance. With that, the neighbour ratio drops to
-about 0.7 and the world has regions with their own character.
+birthplace that grows with distance. With that, the neighbour ratio dropped to
+about 0.7 and the world had regions with their own character.
+
+That number has since been traded for something else. When bodies were given
+a course to keep (see the note on movement below) they began to travel
+further, and the ratio rose again. The pull home was doubled to answer it,
+and at the current settings the ratio is about 0.87: neighbours are more
+alike than strangers, but less sharply than before. A stronger pull home
+(2.6) brings it back to 0.72, but then a newcomer released at one point
+starves beside its own copies, and the stranger experiment has no lines left
+to measure. The setting kept is the one where both experiments still work.
 
 ### 3. The stranger: does it matter where you land?
 
@@ -173,14 +200,15 @@ from the local dead (the mean genome of the remains around the landing point).
 
 | | pull on | pull off |
 | --- | --- | --- |
-| distance to the local dead, at landing | 0.863 | 0.955 |
-| the same, 5 000 ticks later | 0.796 | 0.960 |
-| change | -7.8% | +0.5% |
+| distance to the local dead, at landing | 0.756 | 0.847 |
+| the same, 5 000 ticks later | 0.642 | 0.855 |
+| change | -15.1% | +0.9% |
 
-With the pull on, every surviving line moved towards the local dead (4 of 4).
-With it off, the lines did not move. The effect is real but modest: two or
-three generations close about 8% of the gap. One of the five lines died out
-entirely, which is the normal fate of a newcomer in a settled world.
+With the pull on, every line moved towards the local dead (5 of 5). With it
+off, the lines did not move as a group, and one of the five died out, which
+is the normal fate of a newcomer in a settled world. The effect is real but
+modest: two or three generations close about 15% of the gap. These are five
+seeds, not a statistic.
 
 If the population falls below a floor, the world restarts one genome from its
 remains, so a world with a history never stays dead.

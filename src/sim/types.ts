@@ -50,6 +50,8 @@ export interface Organism {
   homeY: number;
   /** Wander direction in radians, random-walked every tick. */
   heading: number;
+  /** The course it last chose, in radians. It turns towards this and then holds it. */
+  aim?: number;
 
   energy: number; // 0..config.maxEnergy
   age: number; // ticks lived

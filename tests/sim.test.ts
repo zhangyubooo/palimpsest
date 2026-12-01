@@ -251,12 +251,12 @@ describe('remains', () => {
 
   it('counts every pulled birth once, as kin or as a stranger', () => {
     const world = createWorld(8, DEFAULT_CONFIG);
-    const events = run(world, DEFAULT_CONFIG, 6000);
+    const events = run(world, DEFAULT_CONFIG, 9000);
     const pulled = events.filter((e) => e.type === 'birth' && e.pulledBy !== null && !e.revived).length;
     const counted = world.remains.reduce((acc, r) => acc + r.influence + r.kinInfluence, 0);
     expect(pulled).toBeGreaterThan(20);
     expect(counted).toBe(pulled);
-  });
+  }, 60_000);
 
   it('does nothing when the pull is zero, whatever the radius', () => {
     const near = { ...DEFAULT_CONFIG, remainsPull: 0, remainsRadius: 10 };
@@ -274,10 +274,11 @@ describe('remains', () => {
     const off = { ...DEFAULT_CONFIG, remainsPull: 0 };
     const a = createWorld(11, DEFAULT_CONFIG);
     const b = createWorld(11, off);
-    run(a, DEFAULT_CONFIG, 3000);
-    run(b, off, 3000);
+    // Long enough for the first to die and for births to happen over them.
+    run(a, DEFAULT_CONFIG, 6000);
+    run(b, off, 6000);
     expect(fingerprint(a)).not.toBe(fingerprint(b));
-  });
+  }, 60_000);
 
   it('knows who descends from whom', () => {
     const world = createWorld(8, DEFAULT_CONFIG);

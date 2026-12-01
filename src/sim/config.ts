@@ -30,7 +30,13 @@ export interface SimConfig {
 
   // Movement
   baseSpeed: number;
-  turnRate: number; // 0..1, how fast velocity follows the desired direction
+  turnRate: number; // 0..1, how fast speed follows the speed it wants
+  /** The most a body can change course in one tick, in radians. It gives bodies a turning circle. */
+  maxTurn: number;
+  /** A body chooses where it is going only once in this many ticks, and holds to it in between. */
+  decideEvery: number;
+  /** Changes of course smaller than this are not made at all, so a body holds a line and does not fidget. */
+  turnDeadband: number;
   wanderJitter: number; // radians of random walk per tick
   /**
    * Pull back towards the birthplace. It grows with distance and reaches
@@ -85,15 +91,18 @@ export const DEFAULT_CONFIG: SimConfig = {
   maxEnergy: 100,
   startEnergy: 50,
   eatRate: 0.6,
-  foodEnergy: 0.4,
+  foodEnergy: 0.35,
   basalCost: 0.11,
   moveCost: 0.12,
   senseCost: 0.012,
 
   baseSpeed: 0.8,
   turnRate: 0.15,
-  wanderJitter: 0.35,
-  homeWeight: 0.8,
+  maxTurn: 0.06,
+  decideEvery: 40,
+  turnDeadband: 0.14,
+  wanderJitter: 0.15,
+  homeWeight: 1.6,
   homeRadius: 20,
   separationRadius: 3,
   socialRadius: 12,
