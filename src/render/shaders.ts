@@ -9,10 +9,18 @@
 
 export const GROUND_VERT = /* glsl */ `#version 300 es
 in vec2 aPosition;
+uniform vec2 uCenter;    // world point at the centre of the view
+uniform vec2 uSpan;      // world units across and down the view
+uniform float uWorldSize;
 out vec2 vUv;
+out vec2 vScreen;
 void main() {
-  // Flip v so that the simulation's y = 0 is the top of the screen.
-  vUv = vec2(aPosition.x * 0.5 + 0.5, 0.5 - aPosition.y * 0.5);
+  // The screen quad is mapped onto the part of the world the camera sees.
+  // y is flipped so that the simulation's y = 0 is up. The texture repeats,
+  // so looking past an edge shows the other side of the world.
+  vScreen = aPosition;
+  vec2 world = uCenter + vec2(aPosition.x, -aPosition.y) * uSpan * 0.5;
+  vUv = world / uWorldSize;
   gl_Position = vec4(aPosition, 0.0, 1.0);
 }`;
 
@@ -22,6 +30,7 @@ precision highp float;
 uniform sampler2D uFields;
 uniform vec2 uResolution;
 in vec2 vUv;
+in vec2 vScreen;
 out vec4 outColor;
 
 const vec3 VOID     = vec3(0.031, 0.039, 0.035); // #080A09
@@ -54,8 +63,7 @@ void main() {
   color += (hash(gl_FragCoord.xy) - 0.5) * 0.012;
 
   // Soft vignette, like the edge of a microscope slide.
-  vec2 centred = vUv - 0.5;
-  color *= 1.0 - 0.35 * dot(centred, centred) * 2.0;
+  color *= 1.0 - 0.18 * dot(vScreen, vScreen);
 
   outColor = vec4(color, 1.0);
 }`;
@@ -68,14 +76,18 @@ in float aYouth;   // 1 at birth, 0 once grown
 
 uniform float uWorldSize;
 uniform float uPixelsPerUnit;
+uniform vec2 uCenter;
+uniform vec2 uSpan;
 
 out float vEnergy;
 out float vYouth;
 
 void main() {
-  vec2 clip = aPosition / uWorldSize * 2.0 - 1.0;
+  // Offset from the camera, taken the short way round the wrapping world.
+  vec2 offset = mod(aPosition - uCenter + uWorldSize * 0.5, uWorldSize) - uWorldSize * 0.5;
+  vec2 clip = offset / (uSpan * 0.5);
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-  gl_PointSize = aSize * uPixelsPerUnit;
+  gl_PointSize = min(aSize * uPixelsPerUnit, 240.0);
   vEnergy = aEnergy;
   vYouth = aYouth;
 }`;
@@ -85,6 +97,7 @@ precision highp float;
 
 in float vEnergy;
 in float vYouth;
+uniform float uGlow; // 1 far out, 0 once the figures themselves are on screen
 out vec4 outColor;
 
 const vec3 BONE     = vec3(0.890, 0.886, 0.847); // #E3E2D8
@@ -98,7 +111,7 @@ void main() {
   float core = smoothstep(0.55, 0.25, d);
   float membrane = smoothstep(1.0, 0.8, d) * 0.28;
   // The body itself is drawn as a line figure on top; this is only its glow.
-  float alpha = (core * 0.25 + membrane) * (0.3 + 0.7 * vEnergy);
+  float alpha = (core * 0.25 + membrane) * (0.3 + 0.7 * vEnergy) * uGlow;
 
   outColor = vec4(mix(BONE, VITALITY, vYouth), alpha);
 }`;
@@ -111,14 +124,17 @@ uniform float uWorldSize;
 uniform float uPixelsPerUnit;
 uniform float uTick;
 uniform float uDecay;
+uniform vec2 uCenter;
+uniform vec2 uSpan;
 
 out float vStrength;
 out float vFresh;
 
 void main() {
-  vec2 clip = aPosition / uWorldSize * 2.0 - 1.0;
+  vec2 offset = mod(aPosition - uCenter + uWorldSize * 0.5, uWorldSize) - uWorldSize * 0.5;
+  vec2 clip = offset / (uSpan * 0.5);
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-  gl_PointSize = 3.2 * uPixelsPerUnit;
+  gl_PointSize = min(3.2 * uPixelsPerUnit, 240.0);
   float age = uTick - aDeathTick;
   vStrength = exp(-uDecay * age);
   // A death glows for a moment before it settles into the ground.

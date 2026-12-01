@@ -1,4 +1,4 @@
-import { drawLifeform, limbCount } from '../render/morphology';
+import { FAMILY_NAME, drawLifeform, familyOf } from '../render/morphology';
 import { descendsFrom, type Genome, type SimConfig, type World } from '../sim';
 
 /**
@@ -63,9 +63,7 @@ function findRecord(world: World, id: number): Record | null {
 }
 
 function family(genome: Genome): string {
-  const limbs = limbCount(genome);
-  const kind = genome.fiberDensity > 0.6 ? 'Fibrous' : genome.extension > 0.6 ? 'Radial' : 'Orbiform';
-  return `${kind} · ${limbs} limbs`;
+  return FAMILY_NAME[familyOf(genome)];
 }
 
 export interface SpecimenPanel {
@@ -152,7 +150,10 @@ export function createSpecimenPanel(
 
     const body = root.querySelector<HTMLCanvasElement>('.specimen-body')!;
     drawLifeform(body.getContext('2d')!, record.genome, body.width / 2, body.height / 2, {
-      radius: body.height * 0.44,
+      radius: body.height * 0.3,
+      heading: -Math.PI / 2,
+      speed: 0.45,
+      time: 1,
       color: record.alive ? '#e3e2d8' : '#c7ac77',
     });
 

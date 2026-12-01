@@ -1,4 +1,4 @@
-import { drawLifeform } from '../render/morphology';
+import { FAMILY_NAME, bodyGenesFor, drawLifeform, familyOf, type Family } from '../render/morphology';
 import type { Genome } from '../sim';
 
 /**
@@ -13,13 +13,15 @@ interface Trait {
   cost: string;
   /** Word used in the summary when this trait is one of the strongest. */
   word: string;
+  /** The body a lifeform grows when this is its strongest trait. */
+  body?: Family;
 }
 
 const TRAITS: Trait[] = [
-  { key: 'curiosity', name: 'Curiosity', gain: 'senses food from further away', cost: 'wanders, and sensing costs energy', word: 'Explorer' },
-  { key: 'resilience', name: 'Resilience', gain: 'burns less, lives longer', cost: 'moves and eats slowly', word: 'Enduring' },
-  { key: 'sociality', name: 'Sociality', gain: 'stays close to others', cost: 'shares the same ground', word: 'Collective' },
-  { key: 'metabolism', name: 'Metabolism', gain: 'eats, moves and breeds fast', cost: 'starves fast', word: 'Voracious' },
+  { key: 'curiosity', name: 'Curiosity', gain: 'senses food from further away', cost: 'wanders, and sensing costs energy', word: 'Explorer', body: 'radial' },
+  { key: 'resilience', name: 'Resilience', gain: 'burns less, lives longer', cost: 'moves and eats slowly', word: 'Enduring', body: 'orbiform' },
+  { key: 'sociality', name: 'Sociality', gain: 'stays close to others', cost: 'shares the same ground', word: 'Collective', body: 'colonial' },
+  { key: 'metabolism', name: 'Metabolism', gain: 'eats, moves and breeds fast', cost: 'starves fast', word: 'Voracious', body: 'filament' },
   { key: 'traceAffinity', name: 'Memory', gain: 'follows the paths of others', cost: 'low: avoids them instead', word: 'Follower' },
 ];
 
@@ -47,8 +49,10 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     metabolism: 0.35,
     traceAffinity: 0.5,
   };
-  let seed = Math.floor(Math.random() * 0xffffffff); // UI only: the engine never sees Math.random
-  let symmetry = Math.random();
+  // UI only: the engine never sees Math.random.
+  let seed = Math.floor(Math.random() * 0xffffffff);
+  /** Where inside its family's range this body sits. Re-rolled by ANOTHER BODY. */
+  let variation: [number, number] = [Math.random() * 0.4 - 0.2, Math.random() * 0.4 - 0.2];
   let placing = false;
 
   root.innerHTML = `
@@ -96,13 +100,15 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     traitsEl.append(row);
   }
 
-  /** The body is not set separately: it follows the traits. */
+  /** The body is not set separately: the strongest trait decides which body grows. */
   function genome(): Genome {
+    const strongest = TRAITS.filter((t) => t.body).reduce((a, b) => (values[b.key] > values[a.key] ? b : a));
+    const body = bodyGenesFor(strongest.body!);
     return {
       seed,
-      symmetry,
-      extension: values.curiosity,
-      fiberDensity: values.sociality,
+      symmetry: body.symmetry + variation[0],
+      extension: 0.35 + 0.65 * values[strongest.key],
+      fiberDensity: body.fiberDensity + variation[1],
       curiosity: values.curiosity,
       resilience: values.resilience,
       sociality: values.sociality,
@@ -118,7 +124,7 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     const words = [ranked[0].word, ranked[1].word];
     if (values.traceAffinity > 0.75) words.push('Follower');
     else if (values.traceAffinity < 0.25) words.push('Solitary');
-    summary.textContent = words.join(' / ');
+    summary.textContent = `${FAMILY_NAME[familyOf(genome())].toUpperCase()}  ·  ${words.join(' / ')}`;
   }
 
   function setPlacing(on: boolean): void {
@@ -131,7 +137,7 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
     const action = (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.dataset.action;
     if (action === 'reroll') {
       seed = Math.floor(Math.random() * 0xffffffff);
-      symmetry = Math.random();
+      variation = [Math.random() * 0.4 - 0.2, Math.random() * 0.4 - 0.2];
     } else if (action === 'place') {
       setPlacing(true);
       callbacks.onChoosePlace(genome());
@@ -162,8 +168,10 @@ export function createGenesisPanel(root: HTMLElement, callbacks: GenesisCallback
       if (root.hidden || placing) return;
       ctx.clearRect(0, 0, preview.width, preview.height);
       drawLifeform(ctx, genome(), preview.width / 2, preview.height / 2, {
-        radius: preview.height * 0.44,
+        radius: preview.height * 0.3,
         time: seconds,
+        heading: -Math.PI / 2 + 0.25 * Math.sin(seconds * 0.4),
+        speed: 0.5 + 0.3 * Math.sin(seconds * 0.7),
       });
     },
   };

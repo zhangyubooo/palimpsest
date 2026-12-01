@@ -1,4 +1,5 @@
 import type { SimConfig, World } from '../sim';
+import type { Camera } from './camera';
 import { GROUND_FRAG, GROUND_VERT, LIFE_FRAG, LIFE_VERT, REMAINS_FRAG, REMAINS_VERT } from './shaders';
 
 /** How strongly trail values are compressed into 0..1 for display. */
@@ -102,15 +103,22 @@ export class WorldRenderer {
   /** Matches the drawing buffer to the canvas's size on screen. Call before draw. */
   resize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const side = Math.round(this.canvas.clientWidth * dpr);
-    if (side > 0 && this.canvas.width !== side) {
-      this.canvas.width = side;
-      this.canvas.height = side;
+    const width = Math.round(this.canvas.clientWidth * dpr);
+    const height = Math.round(this.canvas.clientHeight * dpr);
+    if (width > 0 && height > 0 && (this.canvas.width !== width || this.canvas.height !== height)) {
+      this.canvas.width = width;
+      this.canvas.height = height;
     }
   }
 
-  draw(world: World, options: ViewOptions): void {
+  draw(world: World, camera: Camera, options: ViewOptions): void {
     const { gl, config } = this;
+    const view = (program: WebGLProgram) => {
+      gl.uniform2f(gl.getUniformLocation(program, 'uCenter'), camera.x, camera.y);
+      gl.uniform2f(gl.getUniformLocation(program, 'uSpan'), camera.spanX, camera.spanY);
+      gl.uniform1f(gl.getUniformLocation(program, 'uPixelsPerUnit'), this.canvas.width / camera.spanX);
+      gl.uniform1f(gl.getUniformLocation(program, 'uWorldSize'), config.size);
+    };
     this.resize();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
 
@@ -131,6 +139,7 @@ export class WorldRenderer {
     gl.useProgram(this.groundProgram);
     gl.uniform1i(gl.getUniformLocation(this.groundProgram, 'uFields'), 0);
     gl.uniform2f(gl.getUniformLocation(this.groundProgram, 'uResolution'), this.canvas.width, this.canvas.height);
+    view(this.groundProgram);
     gl.bindVertexArray(this.groundVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -150,8 +159,7 @@ export class WorldRenderer {
     if (this.remainsUploaded > 0) {
       gl.enable(gl.BLEND);
       gl.useProgram(this.remainsProgram);
-      gl.uniform1f(gl.getUniformLocation(this.remainsProgram, 'uWorldSize'), config.size);
-      gl.uniform1f(gl.getUniformLocation(this.remainsProgram, 'uPixelsPerUnit'), this.canvas.width / config.size);
+      view(this.remainsProgram);
       gl.uniform1f(gl.getUniformLocation(this.remainsProgram, 'uTick'), world.tick);
       gl.uniform1f(gl.getUniformLocation(this.remainsProgram, 'uDecay'), config.remainsDecay);
       gl.bindVertexArray(this.remainsVao);
@@ -174,8 +182,10 @@ export class WorldRenderer {
     }
     gl.enable(gl.BLEND);
     gl.useProgram(this.lifeProgram);
-    gl.uniform1f(gl.getUniformLocation(this.lifeProgram, 'uWorldSize'), config.size);
-    gl.uniform1f(gl.getUniformLocation(this.lifeProgram, 'uPixelsPerUnit'), this.canvas.width / config.size);
+    view(this.lifeProgram);
+    // Far out, each body is a soft light. Close up the drawn figure takes over.
+    const glow = Math.min(1, Math.max(0, (1.9 - camera.zoom) / 0.6));
+    gl.uniform1f(gl.getUniformLocation(this.lifeProgram, 'uGlow'), glow);
     gl.bindVertexArray(this.lifeVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lifeBuffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 5);

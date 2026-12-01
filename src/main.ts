@@ -1,4 +1,5 @@
 import './style.css';
+import { Camera } from './render/camera';
 import { LifeLayer } from './render/lifeLayer';
 import { WorldRenderer } from './render/renderer';
 import {
@@ -11,6 +12,7 @@ import {
   type Remains,
   type World,
 } from './sim';
+import { Director } from './ui/director';
 import { createGenesisPanel } from './ui/genesis';
 import { createSpecimenPanel, specimenNumber } from './ui/specimen';
 import { clearWorld, loadWorld, saveWorld } from './ui/storage';
@@ -49,6 +51,24 @@ let lastSave = performance.now();
 /** A genome waiting for the visitor to choose its place, or null. */
 let pending: Genome | null = null;
 
+// --- Camera ---------------------------------------------------------------------
+const camera = new Camera(config.size);
+const director = new Director(config);
+/** Zoom the camera settles at when it starts following a body. */
+const FOLLOW_ZOOM = 5.5;
+/** Seconds without input before the director takes the camera back. */
+const IDLE_SECONDS = 20;
+/** Whether the director may take over at all. Toggled with A. */
+let auto = true;
+/** Whether the camera is tied to the specimen that is open. */
+let following = false;
+let lastInput = -Infinity;
+let directing = false;
+let lastFrame = performance.now();
+const touched = () => {
+  lastInput = performance.now();
+};
+
 // --- Markers: rings over the canvas that follow particular lifeforms ---------
 
 interface Marker {
@@ -83,13 +103,14 @@ function placeMarker(m: Marker, describe: boolean): void {
   const alive = world.organisms.find((o) => o.id === m.id);
   const dead = alive ? undefined : world.remains.find((r) => r.id === m.id);
   const at = alive ?? dead;
-  m.el.hidden = !at;
-  if (!at) return;
-  m.el.style.left = `${(at.x / config.size) * 100}%`;
-  m.el.style.top = `${(at.y / config.size) * 100}%`;
+  const [u, v] = at ? camera.toView(at.x, at.y) : [-1, -1];
+  m.el.hidden = !at || u < 0 || u > 1 || v < 0 || v > 1;
+  if (!at || m.el.hidden) return;
+  m.el.style.left = `${u * 100}%`;
+  m.el.style.top = `${v * 100}%`;
   m.el.classList.toggle('dead', !alive);
   // Near the right edge the label goes on the left, so it is not cut off.
-  m.el.classList.toggle('left', at.x > config.size * 0.55);
+  m.el.classList.toggle('left', u > 0.55);
   if (!describe) return;
   // Counting descendants walks the family tree, so only do it now and then.
   if (world.tick % 30 === 0 || m.label.textContent === '') {
@@ -118,9 +139,14 @@ function route(): void {
     selected.id = Number(match[1]);
     selected.label.textContent = specimenNumber(selected.id);
     specimen.open(selected.id);
+    // Opening a specimen brings the camera to it.
+    following = true;
+    camera.release();
+    camera.setTargetZoom(Math.max(camera.targetZoom, FOLLOW_ZOOM));
   } else {
     specimen.close();
     selected.el.hidden = true;
+    following = false;
   }
 }
 addEventListener('hashchange', route);
@@ -142,6 +168,7 @@ const genesis = createGenesisPanel(document.querySelector<HTMLDivElement>('#gene
 function openGenesis(): void {
   genesis.open();
   createButton.hidden = true;
+  touched();
 }
 createButton.addEventListener('click', openGenesis);
 
@@ -159,6 +186,7 @@ function reset(newSeed: number): void {
   mine.length = 0;
   catchUp = 0;
   lifeLayer.rebuild(world);
+  camera.jumpTo(config.size / 2, config.size / 2, camera.minZoom);
   location.hash = '';
   void clearWorld();
 }
@@ -185,6 +213,17 @@ addEventListener('pagehide', save);
 
 addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
+  touched();
+  if (e.code === 'KeyA') {
+    auto = !auto;
+    if (auto) lastInput = -Infinity; // hand over straight away
+    return;
+  }
+  if (e.code === 'Digit0' || e.code === 'KeyO') {
+    following = false;
+    camera.lookAt(camera.x, camera.y, camera.minZoom);
+    return;
+  }
   if (e.code === 'Space') {
     paused = !paused;
     e.preventDefault();
@@ -196,11 +235,54 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Escape') location.hash = '';
 });
 
+/** Mouse position as a fraction of the view. */
+function toView(e: MouseEvent): [number, number] {
+  const rect = canvas.getBoundingClientRect();
+  return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height];
+}
 /** Mouse position in world units. */
 function toWorld(e: MouseEvent): [number, number] {
-  const rect = canvas.getBoundingClientRect();
-  return [((e.clientX - rect.left) / rect.width) * config.size, ((e.clientY - rect.top) / rect.height) * config.size];
+  return camera.toWorld(...toView(e));
 }
+/** How close, in world units, a click has to be. Tighter when zoomed in. */
+const pickReach = (base: number) => base / Math.sqrt(camera.zoom);
+
+// Wheel zooms about the pointer. While following, it only changes the distance.
+wrapEl.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    touched();
+    const factor = Math.exp(-e.deltaY * 0.0016);
+    if (following) camera.setTargetZoom(camera.targetZoom * factor);
+    else camera.zoomAt(...toView(e), factor);
+  },
+  { passive: false },
+);
+
+// Dragging pans. A drag is told from a click by how far the pointer moved.
+let dragFrom: { x: number; y: number; cx: number; cy: number } | null = null;
+let dragged = false;
+wrapEl.addEventListener('mousedown', (e) => {
+  touched();
+  dragged = false;
+  if (!pending) dragFrom = { x: e.clientX, y: e.clientY, cx: camera.x, cy: camera.y };
+});
+addEventListener('mouseup', () => {
+  dragFrom = null;
+  wrapEl.classList.remove('dragging');
+});
+addEventListener('mousemove', (e) => {
+  if (!dragFrom) return;
+  const dx = e.clientX - dragFrom.x;
+  const dy = e.clientY - dragFrom.y;
+  if (!dragged && Math.hypot(dx, dy) < 5) return;
+  dragged = true;
+  following = false;
+  wrapEl.classList.add('dragging');
+  const unitsPerPx = camera.spanX / canvas.getBoundingClientRect().width;
+  camera.jumpTo(dragFrom.cx - dx * unitsPerPx, dragFrom.cy - dy * unitsPerPx);
+});
 
 /** The nearest of `things` to (x, y) within `reach`, measured around the world's edges. */
 function nearest<T extends { x: number; y: number }>(things: readonly T[], x: number, y: number, reach: number): T | null {
@@ -224,7 +306,7 @@ wrapEl.addEventListener('mousemove', (e) => {
   const [x, y] = toWorld(e);
   if (!pending) {
     // Show that a lifeform or a grave under the pointer can be opened.
-    const hit = (showLife && nearest(world.organisms, x, y, 4)) || nearest(world.remains, x, y, 3);
+    const hit = (showLife && nearest(world.organisms, x, y, pickReach(5))) || nearest(world.remains, x, y, pickReach(3.5));
     wrapEl.classList.toggle('pickable', !!hit);
     return;
   }
@@ -237,10 +319,11 @@ wrapEl.addEventListener('mousemove', (e) => {
 });
 
 wrapEl.addEventListener('click', (e) => {
+  if (dragged) return;
   const [x, y] = toWorld(e);
   if (!pending) {
     // The living are picked first; in memory view, or where no one is, the dead.
-    const hit = (showLife && nearest(world.organisms, x, y, 4)) || nearest(world.remains, x, y, 3);
+    const hit = (showLife && nearest(world.organisms, x, y, pickReach(5))) || nearest(world.remains, x, y, pickReach(3.5));
     if (hit) location.hash = `#/specimen/${hit.id}`;
     return;
   }
@@ -268,9 +351,25 @@ function frame(now: number): void {
     for (let i = 0; i < ticksPerFrame; i++) lifeLayer.addEvents(step(world));
   }
 
+  // Camera: the director when nobody is doing anything, otherwise the visitor.
+  const busy = genesis.isOpen() || pending !== null || specimen.current() !== null;
+  const shouldDirect = auto && !busy && now - lastInput > IDLE_SECONDS * 1000 && catchUp === 0;
+  if (shouldDirect && !directing) director.reset();
+  directing = shouldDirect;
+  if (directing) {
+    director.update(world, camera, now / 1000);
+  } else if (following && specimen.current() !== null) {
+    const id = specimen.current();
+    const subject = world.organisms.find((o) => o.id === id) ?? world.remains.find((r) => r.id === id);
+    if (subject) camera.track(subject.x, subject.y);
+  }
+  camera.aspect = wrapEl.clientWidth / Math.max(1, wrapEl.clientHeight);
+  camera.update((now - lastFrame) / 1000);
+  lastFrame = now;
+
   // While choosing a place the visitor sees only the ground.
-  renderer.draw(world, { showLife: showLife && !pending });
-  lifeLayer.draw(world, now / 1000, showLife && !pending);
+  renderer.draw(world, camera, { showLife: showLife && !pending });
+  lifeLayer.draw(world, camera, now / 1000, showLife && !pending);
   for (const m of mine) placeMarker(m, true);
   if (specimen.current() !== null) placeMarker(selected, false);
   specimen.update(world);
@@ -280,7 +379,18 @@ function frame(now: number): void {
 
   let rewritten = 0;
   for (const r of world.remains) rewritten += r.influence;
-  const view = catchUp > 0 ? `CATCHING UP ${catchUp}` : pending ? 'CHOOSING A PLACE' : showLife ? 'LIVING' : 'MEMORY';
+  const view =
+    catchUp > 0
+      ? `CATCHING UP ${catchUp}`
+      : pending
+        ? 'CHOOSING A PLACE'
+        : directing
+          ? `AUTO · ${director.shot}${director.subject ? ' ' + specimenNumber(director.subject) : ''}`
+          : following && specimen.current() !== null
+            ? `FOLLOWING ${specimenNumber(specimen.current()!)}`
+            : showLife
+              ? 'LIVING'
+              : 'MEMORY';
   hud.textContent =
     `${view}   SEED ${world.seed}   TICK ${world.tick}   x${ticksPerFrame}${paused ? '   PAUSED' : ''}\n` +
     `POPULATION ${world.organisms.length}   GENERATION ${world.maxGeneration}   EXTINCT ${world.totalDeaths}   REWRITTEN ${rewritten}`;

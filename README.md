@@ -19,6 +19,7 @@ into the ground, where it keeps changing the lives that come after.
 | 5 | Genesis: create a lifeform and choose where it lands | done |
 | 6 | Archive: specimen pages, lineage, remains-influence count, save and return | done |
 | 7 | Line-drawn morphology and the death animation | done |
+| 7b | Camera with zoom, follow and an auto director; four body plans; far and near levels of detail; colour by lineage | done |
 | 8 | Tests, CI, deploy | next |
 
 ## Run it
@@ -32,9 +33,10 @@ npm run control  # experiment: remains pull on vs off
 npm run stranger # experiment: does it matter where a lifeform lands?
 ```
 
-Click a lifeform or a ring to open its archive page. Keys: `space` pause,
-`←` / `→` speed, `M` memory view (ground only), `G` genesis, `Esc` close,
-`R` new world. The world is saved in the browser; `?seed=7` starts a fresh one.
+Scroll to zoom, drag to pan, click a body to follow it and open its archive
+page. Left alone for 20 seconds, the camera directs itself. Keys: `0` overview,
+`A` auto camera on/off, `M` memory view (ground only), `G` genesis, `Esc` close,
+`space` pause, `←` / `→` speed, `R` new world. The world is saved in the browser; `?seed=7` starts a fresh one.
 
 ## How it is built
 
@@ -45,7 +47,13 @@ Click a lifeform or a ring to open its archive page. Keys: `space` pause,
   framework. Three draw calls: the ground (food, trail and fertility packed
   into one texture), the remains, and the organisms as point sprites. It only
   reads the world.
+- `src/render/camera.ts` is a camera over the wrapping world: zoom, pan, glide,
+  and lock onto a moving body.
+- `src/ui/director.ts` moves the camera when nobody else does, cycling through
+  wide, elder, crowd and newborn shots.
 - `src/render/morphology.ts` draws a lifeform as a line figure from its genome.
+  There are four body plans (radial, filament, orbiform, colonial), chosen by
+  two heritable genes, and every body bends with its own movement.
 - `src/render/lifeLayer.ts` draws the bodies over the ground: the living, the
   dying as they break up and sink, and the imprint each body leaves behind.
 - `src/ui/genesis.ts` is the Genesis panel: five traits, a live body preview,

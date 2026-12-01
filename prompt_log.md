@@ -74,3 +74,16 @@ Outcome: step 6 written to disk and checked. Then the bodies: every organism
 in the world is drawn as its own line figure; a death is a slow break-up from
 bone to rust to gold; each body leaves its outline pressed into the ground,
 and old imprints fade into a texture.
+
+## 2026-12-01 — raising the quality
+
+16. "The problem now is that it is too monotonous. It is not striking enough
+    for a portfolio: every creature is a snowflake, you cannot tell them
+    apart, the viewpoint is single, and from far away it is just a dense
+    mass. What ways are there to raise the overall quality?"
+17. "Do 1, 2 and 3 together. Start."
+
+Outcome: a camera (zoom, pan, follow, lock-on) and a director that cuts between
+shots on its own; the view fills the window; four body plans whose limbs,
+tails and cells move with the body; far away bodies are marks with wakes and
+close up they are full figures; bodies are tinted by a gene so kin look alike.
