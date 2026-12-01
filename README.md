@@ -62,13 +62,15 @@ saved in the browser; `?seed=7` starts a fresh one.
   script. Same seed and same config always give the same world.
 - `src/render3d/` shows the world with Three.js and hand-written GLSL. It
   only reads the world.
-  - `bodies.ts` turns a genome into 200 particles: where each one rests and
-    how it moves. Four body plans (radial, filament, orbiform, colonial),
-    chosen by two heritable genes.
+  - `bodies.ts` grows a body of 320 particles from a genome. There are no
+    fixed body plans: every body is some amount of arms, shells, cells and
+    dust, and all eight genes set how much, how long, how curled and what
+    colour. The four named families are the corners of a continuous space.
   - `glsl.ts` holds the shaders. Every particle of every body is one draw
     call; each body is one row of a small float texture (position, heading,
     energy, alive or dying), and the vertex shader does all the animation,
-    including birth (particles gather) and death (they let go and fall).
+    including birth (particles gather), turning (the body bends along its
+    length) and death (they let go and fall).
   - `scene.ts` owns the scene and the camera. It keeps the sediment field
     that raises the bed under each death, starts a thread of gold from the
     bed to a newborn whenever remains rewrite its genes, and wraps everything

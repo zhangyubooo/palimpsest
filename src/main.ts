@@ -697,6 +697,6 @@ requestAnimationFrame(frame);
 if (import.meta.env.DEV) {
   // For looking at a particular moment while developing.
   Object.assign(window, {
-    palimpsest: { world: () => world, follow, leave, openGenesis, eldest, state: () => ({ mode, subjectId }) },
+    palimpsest: { scene, world: () => world, follow, leave, openGenesis, eldest, state: () => ({ mode, subjectId }) },
   });
 }

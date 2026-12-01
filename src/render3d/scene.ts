@@ -22,7 +22,7 @@ import { BED_FRAG, BED_VERT, BODY_VERT, HAZE_FRAG, HAZE_VERT, POINT_FRAG, RISE_V
  */
 
 /** Bodies that can be on screen at once: the living, the falling, one preview. */
-const SLOTS = 512;
+const SLOTS = 420;
 const PREVIEW_SLOT = SLOTS - 1;
 /** How far below the living the bed lies, and how high remains can raise it. */
 export const DEPTH = 34;
@@ -85,6 +85,8 @@ export class World3D {
   private readonly restAttr: THREE.BufferAttribute;
   private readonly animAttr: THREE.BufferAttribute;
   private readonly sizeAttr: THREE.BufferAttribute;
+  private readonly colorAttr: THREE.BufferAttribute;
+  private readonly spinAttr: THREE.BufferAttribute;
   private readonly slotOf = new Map<number, number>();
   private readonly warmth = new Map<number, number>();
   private readonly free: number[] = [];
@@ -187,10 +189,14 @@ export class World3D {
     this.restAttr = new THREE.BufferAttribute(new Float32Array(total * 3), 3);
     this.animAttr = new THREE.BufferAttribute(new Float32Array(total * 4), 4);
     this.sizeAttr = new THREE.BufferAttribute(new Float32Array(total), 1);
-    for (const attr of [this.restAttr, this.animAttr, this.sizeAttr]) attr.setUsage(THREE.DynamicDrawUsage);
+    this.colorAttr = new THREE.BufferAttribute(new Float32Array(total * 3), 3);
+    this.spinAttr = new THREE.BufferAttribute(new Float32Array(total), 1);
+    for (const attr of [this.restAttr, this.animAttr, this.sizeAttr, this.colorAttr, this.spinAttr]) attr.setUsage(THREE.DynamicDrawUsage);
     this.bodyGeometry.setAttribute('position', this.restAttr);
     this.bodyGeometry.setAttribute('aAnim', this.animAttr);
     this.bodyGeometry.setAttribute('aSize', this.sizeAttr);
+    this.bodyGeometry.setAttribute('aColor', this.colorAttr);
+    this.bodyGeometry.setAttribute('aSpin', this.spinAttr);
     this.bodyGeometry.setAttribute('aSlot', new THREE.BufferAttribute(slots, 1));
     this.bodyGeometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 4));
     this.scene.add(this.points(this.bodyGeometry, BODY_VERT));
@@ -252,7 +258,7 @@ export class World3D {
     this.wake = new THREE.Points(
       wakeGeometry,
       new THREE.PointsMaterial({
-        size: 0.22,
+        size: 0.12,
         vertexColors: true,
         transparent: true,
         blending: THREE.AdditiveBlending,
@@ -355,7 +361,11 @@ export class World3D {
     this.restAttr.addUpdateRange(at * 3, PARTICLES * 3);
     this.animAttr.addUpdateRange(at * 4, PARTICLES * 4);
     this.sizeAttr.addUpdateRange(at, PARTICLES);
-    this.restAttr.needsUpdate = this.animAttr.needsUpdate = this.sizeAttr.needsUpdate = true;
+    this.colorAttr.array.set(body.color, at * 3);
+    this.spinAttr.array.set(body.spin, at);
+    this.colorAttr.addUpdateRange(at * 3, PARTICLES * 3);
+    this.spinAttr.addUpdateRange(at, PARTICLES);
+    for (const attr of [this.restAttr, this.animAttr, this.sizeAttr, this.colorAttr, this.spinAttr]) attr.needsUpdate = true;
   }
 
   private takeSlot(): number {
@@ -418,6 +428,11 @@ export class World3D {
       slot = this.takeSlot();
       this.slotOf.set(o.id, slot);
       this.writeBody(slot, o.genome);
+      // It appears where it is, already facing the way it is going.
+      this.bodyData[slot * 16] = o.x;
+      this.bodyData[slot * 16 + 1] = o.y;
+      this.bodyData[slot * 16 + 3] = Math.atan2(o.vy, o.vx);
+      this.bodyData[slot * 16 + 15] = 0;
       this.warmth.set(o.id, this.warmthOf(world, o.id, mine));
     }
     return slot;
@@ -515,20 +530,24 @@ export class World3D {
     const data = this.bodyData;
     const subject = view.subjectId;
     const close = view.mode !== 'overview';
+    const glide = 1 - Math.exp(-dt * 12);
+    const swing = 1 - Math.exp(-dt * 2.6);
     for (const o of world.organisms) {
       const slot = this.slotFor(world, o, view.mine);
       const at = slot * 16;
       const speed = Math.min(1, Math.sqrt(o.vx * o.vx + o.vy * o.vy) / this.config.baseSpeed);
       const g = o.genome;
-      data[at] = o.x;
-      data[at + 1] = o.y;
+      // The simulation moves in ticks; the picture glides between them.
+      data[at] = this.wrap(data[at] + this.delta(data[at], o.x) * glide);
+      data[at + 1] = this.wrap(data[at + 1] + this.delta(data[at + 1], o.y) * glide);
       data[at + 2] = Math.sin(seconds * 0.5 + o.id * 1.3) * 0.9; // each body rides a little up and down
-      // Headings are eased, so a body turns rather than snaps.
+      // Headings are eased, so a body comes round rather than snaps, and it bends while it does.
       const want = speed > 0.03 ? Math.atan2(o.vy, o.vx) : data[at + 3];
       let turn = (want - data[at + 3]) % (Math.PI * 2);
       if (turn > Math.PI) turn -= Math.PI * 2;
       else if (turn < -Math.PI) turn += Math.PI * 2;
-      data[at + 3] += turn * Math.min(1, dt * 4);
+      data[at + 3] += turn * swing;
+      data[at + 15] += (Math.max(-1.1, Math.min(1.1, turn * 0.9)) - data[at + 15]) * swing;
       data[at + 4] = speed;
       data[at + 5] = o.energy / this.config.maxEnergy;
       data[at + 6] = Math.min(1, o.age / GATHER_TICKS);
@@ -627,8 +646,10 @@ export class World3D {
     if (view.mode === 'follow') {
       const o = world.organisms.find((x) => x.id === view.subjectId);
       if (o) {
-        wantX = o.x;
-        wantY = o.y;
+        // Stay with the body as it is drawn, not as it is counted, so the two never shake apart.
+        const slot = this.slotOf.get(o.id);
+        wantX = slot === undefined ? o.x : this.bodyData[slot * 16];
+        wantY = slot === undefined ? o.y : this.bodyData[slot * 16 + 1];
         const speed = Math.hypot(o.vx, o.vy);
         if (speed > 0.05) {
           // Stay behind it, turning late and slowly, so the camera has weight.
@@ -696,8 +717,9 @@ export class World3D {
       this.wakePoints.length = 0;
     }
     const o = id === null ? undefined : world.organisms.find((x) => x.id === id);
-    if (o && this.frame % 2 === 0) {
-      this.wakePoints.push(o.x, o.y);
+    const slot = o ? this.slotOf.get(o.id) : undefined;
+    if (o && slot !== undefined && this.frame % 2 === 0) {
+      this.wakePoints.push(this.bodyData[slot * 16], this.bodyData[slot * 16 + 1]);
       if (this.wakePoints.length > WAKE_LENGTH * 2) this.wakePoints.splice(0, 2);
     }
     const position = this.wake.geometry.getAttribute('position') as THREE.BufferAttribute;

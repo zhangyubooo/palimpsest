@@ -128,3 +128,14 @@ to a bed that every death raises, and remains send a thread of gold up into
 the newborns they rewrite. The camera tells three acts (life, the fall,
 after), with time slowed while a life is followed and sped up at the grave.
 A tagged copy of the 2D version (`2d-final`) was kept.
+
+27. "The particles of each creature are too stiff now; from far away it is
+    just the earlier creatures made into particles. Particle motion should be
+    smooth, especially when a creature turns. And the creatures look too
+    alike: I know there are a few forms, but only those few. Is there a way
+    to make the forms more visually appealing?"
+
+Outcome: positions glide between simulation ticks and bodies bend along their
+length while turning; light runs outward along each limb. The four fixed body
+plans were replaced by one generator that grows every body from arms, shells,
+cells and dust in amounts set by the genome, with a heritable palette.

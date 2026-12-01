@@ -33,6 +33,8 @@ attribute float aSlot;
 attribute vec4 aAnim;   // drag, wavePhase, waveAmp, breath
 attribute vec4 aRand;
 attribute float aSize;
+attribute vec3 aColor;
+attribute float aSpin;
 
 uniform sampler2D uBodies;  // 4 texels per body, one row per slot
 uniform float uTime;
@@ -57,7 +59,7 @@ void main() {
   vec4 a = texelFetch(uBodies, ivec2(0, row), 0); // x, z, y, heading
   vec4 b = texelFetch(uBodies, ivec2(1, row), 0); // speed, energy, growth, tint
   vec4 c = texelFetch(uBodies, ivec2(2, row), 0); // state, deadFor, warmth, radius
-  vec4 d = texelFetch(uBodies, ivec2(3, row), 0); // rate, phase, dim, unused
+  vec4 d = texelFetch(uBodies, ivec2(3, row), 0); // rate, phase, dim, bend
 
   float state = c.x; // -1 free, 0 living, 1 dying
   if (state < -0.5) {
@@ -73,12 +75,20 @@ void main() {
 
   // --- The living body, in body space (+x is forward) ---
   vec3 p = position;
+  // Bands, cells and dust circle the body's upright axis.
+  float sa = uTime * aSpin;
+  p = vec3(p.x * cos(sa) - p.z * sin(sa), p.y, p.x * sin(sa) + p.z * cos(sa));
   p.x -= speed * aAnim.x * 0.9;                                         // limbs and rear cells trail behind
   p.z += sin(tt * 1.6 - aAnim.y) * aAnim.z * (0.5 + 0.7 * speed);       // the travelling wave
   p.y += cos(tt * 1.3 - aAnim.y * 0.7) * aAnim.z * 0.35;
   p *= 1.0 + 0.07 * sin(tt * 0.7 + aRand.x * 6.283) * aAnim.w;         // breath
+  // Nothing in a body is ever quite still.
+  p += 0.02 * vec3(sin(tt * 0.9 + aRand.x * 6.283), sin(tt * 0.7 + aRand.y * 6.283), sin(tt * 1.1 + aRand.z * 6.283));
+  // Turning, the head leads and the rest follows round: the body bends along its length.
+  float bend = d.w * p.x;
+  p = vec3(p.x * cos(bend) - p.z * sin(bend), p.y, p.x * sin(bend) + p.z * cos(bend));
   // A hungry body loosens: its particles drift further from where they belong.
-  p += scatter * (0.03 + 0.2 * (1.0 - energy)) * (0.6 + 0.4 * sin(tt * 2.0 + aRand.w * 6.283));
+  p += scatter * (0.008 + 0.09 * (1.0 - energy) * (1.0 - energy)) * (0.6 + 0.4 * sin(tt * 2.0 + aRand.w * 6.283));
   // Birth: the particles gather out of the dark.
   float gathered = smoothstep(0.0, 1.0, growth);
   p = mix(scatter * (1.2 + 2.2 * aRand.w), p, gathered) * (0.55 + 0.45 * gathered);
@@ -89,11 +99,13 @@ void main() {
   vec2 centre = aroundFocus(a.xy);
   vec3 pos = vec3(centre.x, a.z, centre.y) + turned;
 
-  vec3 color = mix(BONE, b.w < 0.5 ? COOL : WARM, abs(b.w - 0.5) * 1.5);
+  vec3 color = aColor;
   color = mix(color, VITALITY, (1.0 - gathered) * 0.7);
   // A visitor's own lifeform, and its line, carry a warmer light.
   color = mix(color, vec3(1.0, 0.86, 0.62), c.z * 0.55);
   float alpha = (0.3 + 0.7 * energy) * d.z * (0.6 + 0.4 * gathered);
+  // Light runs outward from the core, along every limb.
+  alpha *= 0.72 + 0.55 * pow(max(0.0, sin(tt * 1.1 - aAnim.y)), 6.0);
   float size = aSize * (1.0 + 0.5 * c.z);
 
   // --- The fall ---
@@ -121,7 +133,7 @@ void main() {
 
   vec4 mv = viewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(size * R * 0.085 * uPixels / max(0.1, -mv.z), 1.3, 30.0);
+  gl_PointSize = clamp(size * R * 0.066 * uPixels / max(0.1, -mv.z), 1.3, 26.0);
   vColor = color;
   // Seen from close the points are large and overlap; each gives less light, so the body keeps its shape.
   vAlpha = alpha * clamp(12.0 / gl_PointSize, 0.55, 1.0);
@@ -134,7 +146,7 @@ void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   if (d > 1.0 || vAlpha <= 0.002) discard;
   // A soft point with a bright centre.
-  float glow = pow(1.0 - d, 1.6);
+  float glow = pow(1.0 - d, 2.2) * 1.25;
   gl_FragColor = vec4(vColor * glow * vAlpha, glow * vAlpha);
 }`;
 
@@ -278,6 +290,6 @@ varying vec2 vRel;
 void main() {
   float trail = texture(uTrail, vWorld / uWorldSize).r;
   float fade = 1.0 - smoothstep(uFade.x, uFade.y, length(vRel));
-  vec3 color = vec3(0.34, 0.47, 0.44) * trail * 0.22 + vec3(0.7, 0.8, 0.76) * pow(trail, 3.0) * 0.12;
+  vec3 color = vec3(0.34, 0.47, 0.44) * trail * 0.15 + vec3(0.7, 0.8, 0.76) * pow(trail, 3.0) * 0.03;
   gl_FragColor = vec4(color * fade, 1.0);
 }`;
