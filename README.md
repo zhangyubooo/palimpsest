@@ -81,6 +81,11 @@ saved in the browser; `?seed=7` starts a fresh one.
   plates in the archive, and names the body plans.
 - `src/ui/genesis.ts` is the Genesis panel: five traits, the body re-forming in the world as they change,
   then a click on the ground to choose where the lifeform begins.
+- `src/ui/plate.ts` is how a visit ends and what is taken away: some time after a
+  visitor's lifeform has gone into the ground they are handed its plate, a
+  4:5 image with its portrait, its number and the one sentence, which can be
+  saved or shared. `src/ui/portrait.ts` draws the still body from the same
+  particles the world uses.
 - `src/ui/specimen.ts` is the archive page of one lifeform: body, lifespan,
   cause of death, descendants, strangers rewritten, range and lineage. Each
   page has its own address (`#/specimen/271`).

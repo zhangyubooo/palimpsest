@@ -139,3 +139,20 @@ Outcome: positions glide between simulation ticks and bodies bend along their
 length while turning; light runs outward along each limb. The four fixed body
 plans were replaced by one generator that grows every body from arms, shells,
 cells and dust in amounts set by the genome, with a heritable palette.
+
+28. "Turning is still stiff. If the head turns first, the body needs a delay
+    to be smooth. There is a lot of twitching. And when many have died below
+    and the bodies pile up, it becomes a ball of light."
+29. (With a reference image of a creature drawn in fine dotted lines.) "Can
+    life be made like this? Right now it just feels like small points of
+    light."
+30. "It could have more structure, like the picture I sent."
+31. "Describe the interaction as it is now: what a person does, what they
+    see, what they take away."
+32. "Do it. Add the ending the way you said."
+
+Outcome: a lagging spine (head, middle, tail) and headings taken from drawn
+motion; bed height and bed light separated so only recent graves glow; bodies
+grown as tube-like arms with hairs set in feathers, whorls or spirals, and the
+followed body drawn from 5,600 fine points; a plate that ends a visit and can
+be saved as an image.

@@ -1,4 +1,5 @@
-import { FAMILY_NAME, drawLifeform, familyOf } from '../render/morphology';
+import { FAMILY_NAME, familyOf } from '../render/morphology';
+import { drawPortrait } from './portrait';
 import { descendsFrom, type Genome, type SimConfig, type World } from '../sim';
 import type { SharedSpecimen } from './cloud';
 
@@ -162,13 +163,7 @@ export function createSpecimenPanel(
     `;
 
     const body = root.querySelector<HTMLCanvasElement>('.specimen-body')!;
-    drawLifeform(body.getContext('2d')!, record.genome, body.width / 2, body.height / 2, {
-      radius: body.height * 0.3,
-      heading: -Math.PI / 2,
-      speed: 0.45,
-      time: 1,
-      color: record.alive ? '#e3e2d8' : '#c7ac77',
-    });
+    drawPortrait(body.getContext('2d')!, record.genome, body.width / 2, body.height / 2, body.height * 0.4, { dead: !record.alive });
 
     drawRange(root.querySelector<HTMLCanvasElement>('.specimen-range')!, record, config);
   }
@@ -209,13 +204,7 @@ export function createSpecimenPanel(
           s.createdAt ? ` Filed ${new Date(s.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''
         }</span></div>`;
       const body = root.querySelector<HTMLCanvasElement>('.specimen-body')!;
-      drawLifeform(body.getContext('2d')!, s.genome, body.width / 2, body.height / 2, {
-        radius: body.height * 0.3,
-        heading: -Math.PI / 2,
-        speed: 0.45,
-        time: 1,
-        color: '#c7ac77',
-      });
+      drawPortrait(body.getContext('2d')!, s.genome, body.width / 2, body.height / 2, body.height * 0.4, { dead: true });
       drawRange(root.querySelector<HTMLCanvasElement>('.specimen-range')!, { alive: false, path: s.path }, config);
       root.scrollTop = 0;
     },

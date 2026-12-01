@@ -140,11 +140,11 @@ class Builder {
   }
 
   finish(random: () => number, centre: Vec, color: Vec): BodyTemplate {
-    // Anything left over thickens the core.
+    // Anything left over joins the faint cloud around the body.
     while (this.count < this.limit) {
-      const [dx, dy, dz] = onSphere(this.count, 40, random() * 6.28);
-      const r = 0.07 * Math.cbrt(random());
-      this.add([centre[0] + dx * r, centre[1] + dy * r, centre[2] + dz * r], 0, 0, 0.01, 0.4, 1.1, color);
+      const [dx, dy, dz] = onSphere(this.count % 97, 97, random() * 6.28);
+      const r = 0.25 + 0.9 * random();
+      this.add([centre[0] + dx * r, centre[1] + dy * r * 0.6, centre[2] + dz * r], 0.5, random() * 6.28, 0.08, 1, 0.3, color, (random() - 0.5) * 0.5);
     }
     return {
       rest: new Float32Array(this.rest),
@@ -394,5 +394,5 @@ export function buildBody(genome: Genome, count = PARTICLES): BodyTemplate {
     b.add(at([d[0] * r, d[1] * r, d[2] * r]), 0.5, random() * 6.28, 0.08, 1, 0.5, mix(tip, veil, random()), (random() - 0.5) * 0.5);
   }
 
-  return b.finish(random, centre, core);
+  return b.finish(random, centre, mix(tip, veil, 0.5));
 }

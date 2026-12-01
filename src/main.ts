@@ -17,6 +17,7 @@ import { cloudEnabled, fetchRecent, fetchSpecimen, fetchStats, fileSpecimen, upd
 import { createGenesisPanel } from './ui/genesis';
 import { Descendants, newHistory, record, type History } from './ui/history';
 import { createObservatoryPanel } from './ui/observatory';
+import { createPlatePanel } from './ui/plate';
 import { createSpecimenPanel, specimenNumber, type ShareState } from './ui/specimen';
 import { clearWorld, loadWorld, saveWorld, type Share } from './ui/storage';
 
@@ -47,6 +48,8 @@ const PACE: Record<ViewMode, number> = { overview: 2, follow: 0.5, fall: 0.25, a
 const VISITOR_ENERGY = 88;
 /** Seconds without input before the piece starts showing itself. */
 const IDLE_SECONDS = 14;
+/** Seconds a visitor is left at the grave of their own lifeform before its plate is offered. */
+const PLATE_AFTER = 28;
 /** Seconds the unattended camera waits at a grave before moving on. */
 const AUTO_LINGER = 16;
 
@@ -153,7 +156,7 @@ function describeAfter(): void {
   const heirs = world.organisms.filter((o) => descendsFrom(world, o.id, id));
   const strangers = living(rewrittenBy.get(id) ?? []).filter((o) => !descendsFrom(world, o.id, id));
 
-  const actions: [string, () => void][] = [];
+  const actions: [string, () => void][] = [['KEEP ITS PLATE', () => openPlate(id)]];
   if (strangers.length) actions.push(['FOLLOW ONE IT REWROTE', () => follow(strangers[strangers.length - 1].id)]);
   if (heirs.length) actions.push(['FOLLOW A DESCENDANT', () => follow(heirs[heirs.length - 1].id)]);
   actions.push(['ARCHIVE', () => (location.hash = `#/specimen/${id}`)]);
@@ -164,6 +167,35 @@ function describeAfter(): void {
       `By blood it reached ${blood}.  Through the ground it has changed ${dead.influence} that were never its own.`,
     actions,
   );
+}
+
+// --- The plate: what is taken away --------------------------------------------------------
+
+const plate = createPlatePanel(
+  document.querySelector<HTMLDivElement>('#plate')!,
+  () => touched(),
+  () => openGenesis(),
+);
+/** The dead whose plate has already been offered without being asked for. */
+const offered = new Set<number>();
+
+function openPlate(id: number): void {
+  const dead = world.remains.find((r) => r.id === id);
+  if (!dead) return;
+  descendants.update(world);
+  const share = shares.get(id);
+  offered.add(id);
+  plate.open({
+    id,
+    genome: dead.genome,
+    generation: dead.generation,
+    lifespan: dead.deathTick - dead.birthTick,
+    descendants: descendants.of(id),
+    influence: dead.influence,
+    tick: world.tick,
+    url: share ? `${location.origin}${location.pathname}#/shared/${share.cloudId}` : null,
+    mine: mine.has(id),
+  });
 }
 
 // --- Labels over the picture -----------------------------------------------------------
@@ -448,7 +480,8 @@ addEventListener('keydown', (e) => {
   } else if (e.code === 'Digit0' || e.code === 'KeyO') leave();
   else if (e.code === 'KeyA') lastInput = -Infinity; // hand the camera back to the piece now
   else if (e.code === 'Escape') {
-    if (location.hash) location.hash = '';
+    if (plate.isOpen()) plate.close();
+    else if (location.hash) location.hash = '';
     else leave();
   }
 });
@@ -647,7 +680,11 @@ function frame(now: number): void {
   if (mode === 'after' && Math.floor(now / 1000) !== Math.floor((now - dt * 1000) / 1000)) describeAfter();
 
   // Left alone, the piece shows itself: it finds the eldest and stays to the end.
-  const busy = genesis.isOpen() || pending !== null || observatory.isOpen() || specimen.current() !== null;
+  const busy = genesis.isOpen() || pending !== null || observatory.isOpen() || specimen.current() !== null || plate.isOpen();
+  // A visit has an end: some time after their own lifeform has gone into the ground, the visitor is handed its plate.
+  if (!busy && !unattended && catchUp === 0 && mode === 'after' && subjectId !== null && mine.has(subjectId)) {
+    if (!offered.has(subjectId) && now - afterStarted > PLATE_AFTER * 1000) openPlate(subjectId);
+  }
   if (!busy && catchUp === 0 && now - lastInput > IDLE_SECONDS * 1000) {
     if (mode === 'overview' || (unattended && mode === 'after' && now - afterStarted > AUTO_LINGER * 1000)) {
       const next = eldest();
@@ -697,6 +734,6 @@ requestAnimationFrame(frame);
 if (import.meta.env.DEV) {
   // For looking at a particular moment while developing.
   Object.assign(window, {
-    palimpsest: { scene, world: () => world, follow, leave, openGenesis, eldest, state: () => ({ mode, subjectId }) },
+    palimpsest: { scene, openPlate, world: () => world, follow, leave, openGenesis, eldest, state: () => ({ mode, subjectId }) },
   });
 }

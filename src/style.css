@@ -188,3 +188,21 @@ input[type='range']::-moz-range-thumb { width: 9px; height: 9px; border: none; b
   #caption { bottom: 18px; }
   .caption-text { font-size: 12px; }
 }
+
+/* The plate: the picture a visitor takes away, and where a visit ends. */
+#plate {
+  position: fixed; inset: 0; z-index: 30;
+  background: rgba(2, 4, 3, 0.86); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+#plate[hidden] { display: none; }
+.plate-inner { display: flex; gap: 28px; align-items: center; max-width: 900px; }
+.plate-canvas { height: min(82vh, 760px); aspect-ratio: 4 / 5; width: auto; border: 1px solid var(--graphite); }
+.plate-side { width: 250px; display: flex; flex-direction: column; gap: 10px; }
+.plate-note { color: var(--mineral); line-height: 1.6; margin: 0 0 8px; }
+@media (max-width: 720px) {
+  .plate-inner { flex-direction: column; gap: 14px; }
+  .plate-canvas { height: auto; width: min(78vw, 48vh); }
+  .plate-side { width: min(78vw, 320px); }
+  .plate-note { display: none; }
+}
