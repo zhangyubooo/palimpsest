@@ -309,6 +309,53 @@ describe('remains', () => {
   });
 });
 
+describe('movement', () => {
+  it('never turns a body by more than its limit in one tick', () => {
+    const world = createWorld(6, DEFAULT_CONFIG);
+    const step = createStepper(DEFAULT_CONFIG);
+    let worst = 0;
+    let compared = 0;
+    for (let t = 0; t < 2500; t++) {
+      const before = new Map(world.organisms.map((o) => [o.id, Math.atan2(o.vy, o.vx)]));
+      const moving = new Set(world.organisms.filter((o) => Math.hypot(o.vx, o.vy) > 1e-3).map((o) => o.id));
+      step(world);
+      for (const o of world.organisms) {
+        const was = before.get(o.id);
+        if (was === undefined || !moving.has(o.id)) continue;
+        let turn = Math.abs(Math.atan2(o.vy, o.vx) - was);
+        if (turn > Math.PI) turn = 2 * Math.PI - turn;
+        worst = Math.max(worst, turn);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(50_000);
+    expect(worst).toBeLessThanOrEqual(DEFAULT_CONFIG.maxTurn + 1e-9);
+  }, 60_000);
+
+  it('holds a line: bodies turn far less than one full circle in 120 ticks', () => {
+    const world = createWorld(6, DEFAULT_CONFIG);
+    const step = createStepper(DEFAULT_CONFIG);
+    for (let t = 0; t < 3000; t++) step(world);
+    const turned = new Map(world.organisms.map((o) => [o.id, { sum: 0, was: Math.atan2(o.vy, o.vx) }]));
+    for (let t = 0; t < 120; t++) {
+      step(world);
+      for (const o of world.organisms) {
+        const m = turned.get(o.id);
+        if (!m) continue;
+        const now = Math.atan2(o.vy, o.vx);
+        let d = Math.abs(now - m.was);
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        m.sum += d;
+        m.was = now;
+      }
+    }
+    const sums = [...turned.values()].map((m) => m.sum);
+    const mean = sums.reduce((a, b) => a + b, 0) / sums.length;
+    // Before bodies were given a course this was about 16 radians.
+    expect(mean).toBeLessThan(2 * Math.PI);
+  }, 60_000);
+});
+
 describe('genome', () => {
   it('stays within 0..1 through many generations of mutation', () => {
     const world = createWorld(9, { ...DEFAULT_CONFIG, initialPopulation: 0 });
