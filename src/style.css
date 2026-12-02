@@ -151,13 +151,26 @@ input[type='range']::-moz-range-thumb { width: 9px; height: 9px; border: none; b
    and the readout moves up out of their way. */
 @media (max-width: 720px) {
   body { font-size: 11px; }
-  #toolbar { left: 10px; top: 10px; gap: 6px; }
-  #toolbar button { padding: 8px 10px; letter-spacing: 0.08em; }
+  /* The four buttons share one row, whatever the width of the phone. */
+  #toolbar { left: 8px; right: 8px; top: 8px; gap: 5px; flex-wrap: nowrap; max-width: none; }
+  #toolbar button { flex: 1 1 0; min-width: 0; padding: 9px 2px; font-size: 10px; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  #toolbar .wide { display: none; }
   #genesis, #observatory, #specimen {
     left: 8px; right: 8px; top: auto; bottom: 8px; width: auto;
     max-height: 62vh;
   }
-  #hud { left: 10px; right: 10px; bottom: auto; top: 96px; font-size: 9.5px; white-space: pre-wrap; opacity: 0.85; pointer-events: none; }
+  /* Genesis is a low drawer that scrolls, so the body being made stays in view above it. */
+  #genesis {
+    max-height: 36vh; padding-bottom: 0;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  }
+  #genesis .actions button { flex: 1 1 0; padding: 10px 4px; letter-spacing: 0.04em; }
+  #genesis .actions {
+    flex-direction: row;
+    position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 16px 12px;
+    background: linear-gradient(to bottom, rgba(8, 10, 9, 0), rgba(8, 10, 9, 0.96) 28%);
+  }
+  #hud { left: 10px; right: 10px; bottom: auto; top: 54px; font-size: 9.5px; white-space: pre-wrap; opacity: 0.85; pointer-events: none; }
   .preview { max-height: 26vh; object-fit: contain; }
   .marker span { font-size: 9px; }
 }

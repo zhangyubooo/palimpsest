@@ -796,7 +796,9 @@ export class World3D {
     else if (turn < -Math.PI) turn += Math.PI * 2;
     this.yaw += turn * ease(view.mode === 'follow' ? 1.6 : 3);
     this.pitch += (Math.max(-0.45, Math.min(1.35, wantPitch + this.userPitch)) - this.pitch) * ease(2);
-    const wantDistance = Math.max(rig.min, Math.min(rig.max, rig.distance * this.userZoom));
+    // A narrow screen needs to stand further back to hold the same body.
+    const narrow = this.camera.aspect < 0.8 && (view.mode === 'studio' || view.mode === 'follow') ? 1.45 : 1;
+    const wantDistance = Math.max(rig.min, Math.min(rig.max, rig.distance * narrow * this.userZoom));
     this.distance *= Math.exp(Math.log(wantDistance / this.distance) * ease(2));
     this.targetHeight += (wantHeight - this.targetHeight) * ease(view.mode === 'fall' ? 3 : 1.6);
 
@@ -810,7 +812,9 @@ export class World3D {
     // Never below the bed.
     const floor = this.floorHeight(this.focusX + this.camera.position.x, this.focusY + this.camera.position.z);
     if (this.camera.position.y < floor + 1.5) this.camera.position.y = floor + 1.5;
-    this.camera.lookAt(0, this.targetHeight, 0);
+    // On a tall screen the Genesis drawer covers the bottom, so the body is framed higher.
+    const lift = view.mode === 'studio' && this.camera.aspect < 0.8 ? this.distance * 0.22 : 0;
+    this.camera.lookAt(0, this.targetHeight - lift, 0);
     this.camera.updateMatrixWorld();
   }
 
