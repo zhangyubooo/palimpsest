@@ -1,257 +1,115 @@
 # PALIMPSEST
 
-**An Ecology of Memory.** A persistent artificial-life world, shown in three
-dimensions with bodies made of particles. A visitor makes a lifeform and stays
-with it: it swims, breeds and dies, its particles fall to the bed, and from the
-grave the visitor watches what it goes on to change in lives that were never
-its own.
+An Ecology of Memory.
 
-The simulation is flat. The third dimension is given to death: the living are
-in the upper water, the dead fall, and the bed is raised over time by
-everything that has fallen on it.
+Live: https://zhangyubooo.github.io/palimpsest/
 
-15-113 Project 3, Fall 2026. Yubo Zhang.
+PALIMPSEST is a persistent artificial-life world that runs in the browser. A visitor makes a lifeform, releases it, and stays with it for its whole life. When it dies its body falls to the bed of the world and its genome stays in the ground. From then on, anything born near that spot has its genes pulled a little towards the dead one's, whether or not it is a descendant. The piece asks one question: if life disappears, does its existence still shape the world? Its answer is a number the visitor can watch grow, the count of newborns a death went on to change that were never its own.
 
-> If life disappears, does its existence still shape the world?
+The simulation is flat. The third dimension is given to death. The living swim in the upper water, the dead fall, and the bed is raised over time by everything that has fallen on it.
 
-## Status
+## The experience, from start to finish
 
-| Step | What | State |
-| --- | --- | --- |
-| 1 | Engine skeleton: organisms, food field, energy, death, seeded determinism | done |
-| 2 | Reproduction and mutation, population tuned to stay stable | done |
-| 3 | Trail field (deposit, diffuse, decay) drawn with a shader | done |
-| 4 | Remains: death records, gene pull, fertile ground | done |
-| 5 | Genesis: create a lifeform and choose where it lands | done |
-| 6 | Archive: specimen pages, lineage, remains-influence count, save and return | done |
-| 7 | Line-drawn morphology and the death animation | done |
-| 7b | Camera with zoom, follow and an auto director; four body plans; far and near levels of detail; colour by lineage | done |
-| 7c | Observatory (four charts), touch input and phone layout, shared archive (API + database) | done |
-| 9 | Full 3D: particle bodies, the fall, the bed, a camera in three acts (Three.js) | done |
-| 8 | CI and deploy | workflows written; needs the Render and Pages settings below |
+A visitor arrives to a world that is already old. A new world is run for 6,000 ticks before it is shown, so the first thing they see is an overview of bodies made of light moving over a dark bed with low mounds on it. Each mound is a place where something died. If the visitor does nothing for fourteen seconds, the piece starts to show itself: the camera finds the oldest living body, goes down to it, and stays with it until it dies.
 
-## Run it
+The visitor presses CREATE. The camera closes in on an empty point of water and a body appears there, drawn in fine points. Five sliders set what kind of life it will be: Curiosity, Resilience, Sociality, Metabolism and Memory. Each one shows what it gives and what it costs, and the body re-forms as they move. ANOTHER BODY keeps the traits and grows a different form from them.
 
-```bash
-npm install
-npm run dev      # open the printed URL; add ?seed=7 to pick a world
-npm test         # engine tests
-npm run sweep    # headless parameter sweep
-npm run control  # experiment: remains pull on vs off
-npm run stranger # experiment: does it matter where a lifeform lands?
-```
+The visitor presses CHOOSE WHERE IT BEGINS. The living disappear and only the bed is left. Moving over it, the panel says who lies beneath each place and how many strangers that death has rewritten. The visitor clicks, and the lifeform is released there.
 
-The piece is told in three acts. **Life**: the camera stays behind one body,
-yours or one you click, and time runs slowly. **The fall**: when it dies the
-camera goes down with its particles to the bed. **After**: the camera waits at
-the grave while time runs fast, and counts what the dead go on to change;
-from there you can follow a descendant, follow a stranger it rewrote, or leave.
+Now the first act, life. The camera sits behind the visitor's lifeform and follows it. Time runs slowly. It is the one body on screen drawn in full detail, it carries a warmer light, and a label above it gives its number and its energy. The visitor cannot steer it. They can drag to look around it and scroll or pinch to move closer or further. They watch it feed, turn, and sometimes divide.
 
-Drag to look around, scroll or pinch to move closer, click or tap a body to
-stay with it, click a mound to open its archive page. Left alone, the piece
-finds the eldest body and shows its ending. Keys: `Esc` or `0` leave to the
-overview, `A` let it run by itself, `M` memory view (bed only), `G` genesis,
-`D` observatory, `space` pause, `←` / `→` pace, `R` new world. A new world is
-run for 6,000 ticks before it is shown, so it already has a past. The world is
-saved in the browser; `?seed=7` starts a fresh one.
+Then the second act, the fall. When it dies, a line of text says so and the camera does not cut away. What held the particles together lets go; they spread, turn from their own colour to rust and then to gold, and sink. The camera goes down with them for about thirteen seconds and ends low, looking up. Where they land, the bed rises a little and glows.
+
+Then the third act, after. The camera waits at the grave and time runs fast. A sentence under the picture keeps updating: how long it lived, how many living descendants it has by blood, and how many it has changed through the ground that were never its own. Whenever its remains rewrite a newborn nearby, a thread of gold rises from the grave into that newborn. From here the visitor can follow one of the strangers it rewrote, follow a descendant, open its archive page, create another, or leave.
+
+After twenty-eight seconds at the grave of their own lifeform, the visitor is handed its plate: a portrait of the body, its number, and the sentence about blood and ground, as an image they can save or share. That is where a visit ends. If they come back later, the world has gone on without them, and the numbers have grown.
+
+## Features
+
+The world. The world is a square of 256 by 256 units whose edges meet, so there is no border. It holds three fields, food, trail and fertility, and a few hundred organisms. It advances in ticks. Each tick every organism senses its surroundings, chooses a direction, moves, eats and pays for it in energy, may divide, and may die of starvation or old age. The same seed always produces the same world.
+
+Genes. Every organism carries eight genes between 0 and 1. Four set behaviour and each has a price. Curiosity senses food from further away but sensing costs energy. Resilience burns less and lives longer but moves and eats slowly. Sociality keeps a body near others, who share the same ground. Metabolism eats, moves and breeds fast, and starves fast. A fifth, shown to visitors as Memory, decides whether a body follows the trails other bodies leave or avoids them. The remaining three shape the body and have no effect on survival. A child inherits its parent's genes with a small random drift.
+
+Remains and the pull. A death does three things. The body returns to the ground as food, the ground around it becomes fertile so that food regrows to a higher level there, and the genome stays where it fell as remains. When any organism is born within ten units of remains, each of its genes is moved towards the dead one's by up to fifteen percent of the difference, more for remains that are close and recent. Only the strongest remains at that spot act on a birth. Each remains record keeps two counts: births it changed that descend from it, and births it changed that do not. The second count is the heart of the piece.
+
+Bodies. A body is 480 particles, grown from its genome. There are no fixed body plans. Every body is some amount of four parts: arms, shells, cells and a faint dust. One gene turns the arms from a bundle of tails streaming behind into limbs reaching every way; others set how many arms, how long, how curled and whether they fork. An arm is a close-set line of points, and along it grow hairs at even steps, set as a feather, in whorls, or in a spiral, each curving back and ending in a brighter tip. Shells are drawn as rings of points and may be whole, petalled, or a spinning band. Colour comes from the genome too, along a range from blue through teal, pale yellow and amber to rose, so relatives look alike. The four family names used in the interface, radial, filament, orbiform and colonial, are the corners of this continuous space. The body the camera is with is grown again from 5,600 particles so that its structure reads as drawn lines.
+
+Movement. A body does not change direction every tick. Once in forty ticks it weighs everything it wants and chooses a course, then comes round to that course by a limited angle each tick and holds it, ignoring small corrections. So bodies travel in lines and long curves. On screen, the head turns first and the rest of the body follows a moment later, so a turn passes down the body as a bend. Limbs sweep back with speed, a wave runs along them, light pulses outward from the core, and a hungry body loosens, its particles drifting from their places.
+
+Birth. A newborn gathers out of scattered points over its first ninety ticks. If remains rewrote its genes, a thread of gold particles rises from the grave on the bed and spirals up into it.
+
+The fall and the bed. A dying body's particles spread, sink at slightly different times, sway as they go, and settle on the bed. The bed is a surface whose height at every point is the sum of what has fallen there. Old ground is dark earth and does not shine. Ground that was fallen on recently glows gold and fades over about a minute. Fine matter drifts down through the water all the time, and the trails of the living show as a faint light in the plane they swim in.
+
+The camera and the three acts. The piece has five views: the overview, following a body, the fall, the grave afterwards, and the studio where a lifeform is made. Each has its own distance, angle and pace of time. Life is watched slowly, about a third of a tick per frame; the grave is watched at four ticks per frame, so that consequences arrive while the visitor is still there. The camera moves between views by itself when the body it is with dies.
+
+Genesis. The panel for making a lifeform. Five sliders, each with its gain and its cost written beside it, a one-line summary of the kind of life they describe, and the body shown in the world behind the panel, changing as the sliders move. The strongest of the four behavioural traits decides the broad kind of body. A lifeform made by a visitor starts with more energy than one born in the world, so that it has a life worth watching.
+
+Choosing a place. Before release the view changes to the bed alone. The panel reports what is under the pointer: which specimen died there, its generation, and how many strangers and how many of its own line it has rewritten, or that no one has died there yet. Where a lifeform begins decides whose remains will act on its children.
+
+Following and selecting. Clicking or tapping any living body moves the camera to it. Clicking a mound on the bed opens the archive page of whoever lies there. The visitor's own lifeforms keep a label wherever they are, alive or dead.
+
+The archive. Every organism that has lived has a page with its own address. It shows a portrait drawn from the same particles as the world, its family, generation, lifespan and cause of death, the path it travelled, the number of its descendants, and the two counts of births its remains changed. Opening the page of a living body follows it; opening the page of a dead one takes the camera to its grave.
+
+The plate. A 1080 by 1350 image with the portrait, the number, family, generation and lifespan, the sentence about blood and ground, the tick at which the numbers were read, and the address of its page. It can be saved as a PNG, and on a phone it goes to the system share sheet. It is offered once, by itself, for each of the visitor's own lifeforms, and can be asked for at any grave.
+
+The shared archive. Each visitor's world lives in their own browser. When a lifeform a visitor created dies, the browser files it with a small server, and from then on it has an address anyone can open. As its descendants and the strangers it has rewritten increase, the browser sends the new numbers, which can only grow. Only the browser that filed a specimen can update it. If the server is asleep or unreachable the piece carries on without it.
+
+The observatory. Four charts of what the world has been doing: how many bodies of each family are alive over time, how the average of each behavioural gene has drifted, descendants by blood against strangers rewritten through the ground, and the diversity of this world's genes beside the curve from the control experiment. When the shared archive is reachable it also shows the totals across every visitor's world and the most recent specimens filed.
+
+Memory view. One button hides the living and leaves the bed, the falling, and the trails, so the world can be read as a record of where lives ended.
+
+Running unattended. Left alone for fourteen seconds, the piece finds the body nearest the end of its life, follows it through its death, waits at the grave, and then moves on to the next. Any input hands the camera back.
+
+Saving and returning. The world is saved in the browser every ten seconds and when the page is hidden. On return it is run forward without drawing to cover the time away, up to 30,000 ticks. Adding ?seed=7 to the address starts a fresh world from that seed instead.
+
+Pace. The left and right arrow keys halve and double the pace, from one eighth to sixteen times, and the space bar pauses.
+
+Phones. All input is through pointer events, so one finger looks around, two fingers pinch to move closer, and a tap selects. On narrow screens the four buttons share one row, panels become drawers at the bottom of the screen, Genesis is a low drawer that scrolls with its two actions pinned, and the camera stands further back and frames the body above the drawer.
+
+Keys. Esc or 0 returns to the overview, A lets the piece run by itself, M toggles the memory view, G opens Genesis, D opens the observatory, R starts a new world.
 
 ## How it is built
 
-- `src/sim/` is the engine. It is plain TypeScript with no DOM or renderer
-  imports, so the same code runs in the browser, in tests and in the sweep
-  script. Same seed and same config always give the same world.
-- `src/render3d/` shows the world with Three.js and hand-written GLSL. It
-  only reads the world.
-  - `bodies.ts` grows a body of 320 particles from a genome. There are no
-    fixed body plans: every body is some amount of arms, shells, cells and
-    dust, and all eight genes set how much, how long, how curled and what
-    colour. The four named families are the corners of a continuous space.
-  - `glsl.ts` holds the shaders. Every particle of every body is one draw
-    call; each body is one row of a small float texture (position, heading,
-    energy, alive or dying), and the vertex shader does all the animation,
-    including birth (particles gather), turning (the body bends along its
-    length) and death (they let go and fall).
-  - `scene.ts` owns the scene and the camera. It keeps the sediment field
-    that raises the bed under each death, starts a thread of gold from the
-    bed to a newborn whenever remains rewrite its genes, and wraps everything
-    around the camera's focus so the world has no edge.
-- `src/main.ts` is the three acts as a small state machine (overview, follow,
-  fall, after, studio), and sets the pace of time for each.
-- `src/render/morphology.ts` draws a lifeform as a line figure, used for the
-  plates in the archive, and names the body plans.
-- `src/ui/genesis.ts` is the Genesis panel: five traits, the body re-forming in the world as they change,
-  then a click on the ground to choose where the lifeform begins.
-- `src/ui/plate.ts` is how a visit ends and what is taken away: some time after a
-  visitor's lifeform has gone into the ground they are handed its plate, a
-  4:5 image with its portrait, its number and the one sentence, which can be
-  saved or shared. `src/ui/portrait.ts` draws the still body from the same
-  particles the world uses.
-- `src/ui/specimen.ts` is the archive page of one lifeform: body, lifespan,
-  cause of death, descendants, strangers rewritten, range and lineage. Each
-  page has its own address (`#/specimen/271`).
-- `src/ui/storage.ts` saves the world in IndexedDB. On return, the engine
-  fast-forwards without drawing to catch up on the time away (capped).
-- `src/ui/history.ts` samples the world's statistics over time and
-  `src/ui/observatory.ts` draws them as four charts: species, gene drift,
-  blood against ground, and the control experiment.
-- `src/ui/cloud.ts` talks to the shared archive with `fetch`. The piece works
-  without it: every call fails soft.
-- `server/` is the shared archive: a Flask API over Postgres (SQLite in tests).
-- `scripts/sweep.ts` runs the engine over a grid of settings and reports which
-  ones keep a population alive without pinning it at the cap.
-- `tests/` checks determinism, invariants (energy, position and gene ranges,
-  the dead stay dead), the trail field (bounded, conserves mass without decay,
-  wraps, fades), remains (one per death, exact pull, influence bookkeeping,
-  no effect at zero pull) and that the default world survives 10 000 ticks.
+There are three layers and each depends only on the one before it.
 
-## A note on the food model
+The engine, in src/sim, is plain TypeScript with no access to the page or the renderer. It holds the world as data and advances it one tick at a time, returning the births and deaths of that tick. Its random numbers come from a small generator whose state is stored on the world itself, so a world that is saved and loaded continues exactly as it would have. Because of this the same code runs in the browser, in the tests, and in the experiment scripts.
 
-The first version stored a lot of food in the ground and regrew it slowly.
-Every setting either filled the world to the cap or swung between 3 and 300
-organisms. The fix was to make food a fast-turnover resource: little is stored,
-it regrows quickly, and an organism eats most of what its cell holds. With that,
-the default world settles between roughly 80 and 200 organisms and average
-efficiency rises over generations, because genes affect survival.
+The presentation, in src/render3d, src/ui and src/main.ts, only reads the world. It uses Three.js with hand-written shaders. Every particle of every body is drawn in a single call. Each body has one row in a small texture holding where it is, which way its head, middle and tail point, how fed it is, and whether it is alive or how long it has been dead; the shader reads that row and works out where each particle belongs, including the gathering at birth, the bend in a turn, and the fall. The processor updates a few hundred rows per frame and the graphics card moves about two hundred thousand points. Everything is drawn relative to the point the camera is over and wrapped around it, so the world has no visible edge. The interface outside the picture is plain DOM with no framework.
 
-## A note on the trail field
+The shared archive, in server, is a Flask application over one table, on Postgres in production and SQLite in tests. Every field of a submitted specimen is checked for type and range, requests are capped at 32 KB, writes are limited per address, the browser may only call it from the site itself, and an update needs the token that was returned once when the specimen was filed. The only secret, the database address, is an environment variable on the server and never reaches the browser.
 
-Living organisms write a trail that diffuses and fades:
-`M' = (1 - decay) * M + diffusion * laplacian(M) + deposits`. This is the same
-mechanism as Physarum (slime-mould) simulations and is used here as a known
-building block, not as the project's idea. Each organism senses the trail at
-three points ahead of it and, depending on its `traceAffinity` gene, steers
-towards or away from it.
+## What the experiments show
 
-Adding trails made foraging so much more efficient that the population hit the
-cap, and it exposed that `resilience` was a free advantage: every lineage
-evolved towards maximum resilience. Resilient bodies now also eat more slowly,
-and different runs settle on different strategies.
+Two experiments test whether the pull of the dead does anything. Both were run again after the last change to how bodies move.
 
-## A note on movement
+The control experiment, npm run control, runs each of four seeds twice, identical except that the pull is on or off, and measures the living after 30,000 ticks. With the pull on, the diversity of genes is about 0.17; with it off, about 0.22. The dead make the living more alike.
 
-At first a body's velocity simply relaxed towards whatever it wanted that
-tick. Since what it wants changes every tick (the nearest food is eaten, a
-neighbour moves), bodies turned about 16 radians in every 120 ticks: two and
-a half full circles. On screen that reads as spinning on the spot.
+The stranger experiment, npm run stranger, lets a world settle for 20,000 ticks, takes a healthy genome from the far side of the world, and releases eight copies at one point. After 5,000 more ticks it measures how far the descendants' genes are from the genes of the dead around the landing point. With the pull on, that distance fell from 0.756 to 0.642, about fifteen percent, in all five seeds. With it off it went from 0.847 to 0.855, and one of the five lines died out. Where a lifeform lands changes what its descendants become.
 
-Now a body has a course. Once in 40 ticks it weighs everything it wants and
-chooses where to go, leaning towards carrying on forward; it comes round to
-that course by at most 0.06 radians a tick, and a choice within 0.14 radians
-of where it is already going changes nothing. Turning fell to about 2.7
-radians per 120 ticks, and the share of a path that is net travel rose from
-0.45 to 0.70.
+These are four and five seeds, not statistics, and one earlier finding has weakened. The world used to have clear regions, with neighbours much more alike than strangers (a ratio of about 0.7, where 1 means place says nothing about genes). Once bodies were given a course to keep they travelled further and that ratio is now about 0.87. A stronger pull towards the birthplace restores it, but then a newcomer starves beside its own copies and the stranger experiment has nothing left to measure. The settings kept are the ones where both experiments still work.
 
-Travelling straighter finds more food, so the population ran to its cap;
-food energy was lowered from 0.4 to 0.35 to bring it back to about the same
-size as before. The experiments below were all run again after this change.
+Three things were learned while tuning. Storing a lot of food and regrowing it slowly made every setting either fill the world or swing between a handful and the cap; making food a fast-turnover resource fixed it. Resilience was at first a free advantage and every line evolved towards it, until resilient bodies were also made to eat slowly. And bodies that re-decided their direction every tick turned about two and a half full circles in every 120 ticks, which on screen read as spinning on the spot; giving them a course cut that sixfold.
 
-## Remains, and what the control experiment says
+## Tests and continuous integration
 
-When an organism dies it does three things: its body feeds the cell it died
-on, the ground around it becomes fertile, and its genome stays there as
-remains. Any organism later born within reach of those remains has its genes
-pulled towards the dead one's, whether or not it is a descendant:
+There are 29 engine tests, run with npm test. They check that a seed always gives the same world and that a copied world continues identically; that energy, position and genes stay in range and births minus deaths equals the living; that the trail field stays bounded, conserves its total when decay is off, and wraps at the edges; that each death leaves exactly one record, that a child's gene is pulled towards remains by exactly the configured amount, that every pulled birth is counted once, and that nothing changes when the pull is zero; that no body turns by more than its limit in a tick; and that the default world survives 10,000 ticks, dies without food, and restarts from its remains.
 
-`child = clamp(parent + mutation + kappa * strength * (remains - parent))`
+There are 27 tests of the server, run with python -m pytest server. They cover filing and reading back, the edit token being returned only once, rejection of malformed and oversized requests, updates needing the token, numbers never shrinking, the rate limit, and which origins may call the API.
 
-Each remains record counts the births it changed that were not its own
-descendants. That number is the project's answer to its question.
+Two GitHub Actions workflows run on every push. One runs the type check, both test suites and the build. The other builds the site and publishes it to GitHub Pages.
 
-Two experiments test whether this mechanism does anything.
+## Running it
 
-### 1. Control: pull on vs pull off
+Install with npm install and start with npm run dev, then open the address it prints. npm test runs the engine tests. npm run control, npm run stranger and npm run sweep run the experiments and a parameter sweep without a browser.
 
-`npm run control` runs every seed twice, identical except that the pull is on
-(kappa = 0.15) or off (kappa = 0), and measures the living population after
-30 000 ticks.
+To run the server locally, install it with pip install -r server/requirements.txt pytest, then in the server directory run flask --app app run. It uses a local SQLite file. Put VITE_API_URL=http://127.0.0.1:5000 in a file named .env.local so the site talks to it.
 
-- **Diversity** falls from about 0.22 to about 0.17 (mean standard deviation
-  of the genes). The dead make the living more alike.
-- At kappa = 0.35 diversity fell much further and populations shrank, so the
-  default is 0.15.
+In production the site is on GitHub Pages and the server is a Render web service whose root directory is server and whose start command is gunicorn app:app. Render holds two environment variables, DATABASE_URL for the Neon Postgres database and ALLOWED_ORIGIN for the site's address. The site learns the server's address from a repository variable named VITE_API_URL at build time.
 
-### 2. Making place matter
+## Known limits
 
-The first version of this experiment found no regions at all: neighbours were
-no more alike than random pairs (ratio 0.98, where 1 means place says nothing
-about genes). The cause was not the pull but mobility. Organisms crossed the
-whole world several times in a lifetime.
+Frame rate on phones has not been measured on real devices. The experiments use few seeds. The remains list is never pruned, so a world that runs for a very long time keeps growing in memory and in its saved size. The server's rate limit lives in memory and resets when the server restarts. Nothing stops someone from filing a well-formed but invented specimen, since the server cannot check that it came from a real run. An earlier version of the piece was drawn in two dimensions; its last commit is 8d29d53.
 
-Slowing them down killed the population, because they could no longer find
-food. What worked was giving every organism a home: a pull back towards its
-birthplace that grows with distance. With that, the neighbour ratio dropped to
-about 0.7 and the world had regions with their own character.
+## Working with AI
 
-That number has since been traded for something else. When bodies were given
-a course to keep (see the note on movement below) they began to travel
-further, and the ratio rose again. The pull home was doubled to answer it,
-and at the current settings the ratio is about 0.87: neighbours are more
-alike than strangers, but less sharply than before. A stronger pull home
-(2.6) brings it back to 0.72, but then a newcomer released at one point
-starves beside its own copies, and the stranger experiment has no lines left
-to measure. The setting kept is the one where both experiments still work.
-
-### 3. The stranger: does it matter where you land?
-
-`npm run stranger` settles a world for 20 000 ticks, then takes a healthy
-genome from the far side of the world and releases eight copies at one point.
-After 5 000 more ticks it measures how far the living descendants' genes are
-from the local dead (the mean genome of the remains around the landing point).
-
-| | pull on | pull off |
-| --- | --- | --- |
-| distance to the local dead, at landing | 0.756 | 0.847 |
-| the same, 5 000 ticks later | 0.642 | 0.855 |
-| change | -15.1% | +0.9% |
-
-With the pull on, every line moved towards the local dead (5 of 5). With it
-off, the lines did not move as a group, and one of the five died out, which
-is the normal fate of a newcomer in a settled world. The effect is real but
-modest: two or three generations close about 15% of the gap. These are five
-seeds, not a statistic.
-
-If the population falls below a floor, the world restarts one genome from its
-remains, so a world with a history never stays dead.
-
-## The shared archive
-
-Each visitor's world lives in their own browser. The shared archive is what
-they have in common: when a lifeform a visitor created dies, the browser files
-it with a small server, and from then on it has an address anyone can open
-(`#/shared/42`). What it goes on to leave behind, descendants and strangers
-rewritten, is sent again as it grows. The observatory shows the totals across
-every world.
-
-```
-browser  --fetch-->  Flask API (server/app.py, on Render)  -->  Postgres (Neon)
-```
-
-| Route | What it does |
-| --- | --- |
-| `POST /api/specimens` | File a specimen. Returns it with an edit token, once. |
-| `PUT /api/specimens/<id>` | Update its legacy. Needs the token; numbers can only grow. |
-| `GET /api/specimens/<id>` | One specimen. |
-| `GET /api/specimens?limit=30` | The most recent. |
-| `GET /api/stats` | Totals across every world. |
-
-Every field of a filed specimen is validated, bodies are capped at 32 KB,
-writes are rate-limited per address, and the browser may only call the API
-from the site's own origin. There are no API keys in the browser: the only
-secret, the database address, is an environment variable on the server.
-
-### Running and deploying it
-
-```bash
-pip install -r server/requirements.txt pytest
-python -m pytest server           # 27 tests, on SQLite
-cd server && flask --app app run  # local API on SQLite; set VITE_API_URL=http://127.0.0.1:5000 in .env.local
-```
-
-Render: Web Service, root directory `server`, build
-`pip install -r requirements.txt`, start `gunicorn app:app`, environment
-`DATABASE_URL` (the Neon connection string) and `ALLOWED_ORIGIN`
-(`https://zhangyubooo.github.io`). Tables are created on first start.
-
-GitHub Pages: Settings → Pages → Source: GitHub Actions. Settings → Secrets and
-variables → Actions → Variables → `VITE_API_URL` = the Render address. Every
-push to `main` then tests, builds and deploys.
+This project was built in conversation with Claude. The concept, each change of direction, and every judgement about what was good enough were mine; prompt_log.md records the prompts in order and what came of each.
