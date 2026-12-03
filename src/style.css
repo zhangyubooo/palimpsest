@@ -52,6 +52,12 @@ html, body {
 
 #hud { position: fixed; left: 16px; bottom: 14px; white-space: pre; }
 #help { position: fixed; right: 16px; top: 16px; color: var(--mineral); text-align: right; }
+/* The way back to the portfolio this piece belongs to. Panels open over it. */
+#home {
+  position: fixed; right: 16px; bottom: 14px;
+  color: var(--mineral); text-decoration: none; letter-spacing: 0.12em;
+}
+#home:hover, #home:focus-visible { color: var(--bone); }
 @media (max-width: 1100px) { #help { display: none; } }
 
 button {
@@ -198,7 +204,8 @@ input[type='range']::-moz-range-thumb { width: 9px; height: 9px; border: none; b
 .caption-actions:empty { display: none; }
 .caption-actions button { background: rgba(8, 10, 9, 0.7); backdrop-filter: blur(6px); }
 @media (max-width: 720px) {
-  #caption { bottom: 18px; }
+  #caption { bottom: 44px; }
+  #home { right: 10px; bottom: 12px; font-size: 10px; padding: 6px 0 6px 12px; }
   .caption-text { font-size: 12px; }
 }
 
